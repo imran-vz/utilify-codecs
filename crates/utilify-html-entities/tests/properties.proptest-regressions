@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 43c6abf40ef33c8de73bcad6ac7ae9cd4427ea66b7001db48399fa9529ab78ec # shrinks to s = "&#", o = EncodeOptions { escape: EscapeSet { ascii: 333768407439511919332068986996339507200, nbsp: false, non_ascii: false }, names: None, numeric: Decimal, hex_uppercase: false, hex_min_digits: 0, unrepresentable: Literal }, replace = false
+cc d6f68549ef9b7896129c61bc4dd00a4e0667b6534f5e80451706290e20727b8f # shrinks to s = "\r", o = EncodeOptions { escape: EscapeSet { ascii: 340282366920938463463374607431768211455, nbsp: true, non_ascii: true }, names: None, numeric: Decimal, hex_uppercase: false, hex_min_digits: 0, unrepresentable: Literal }, cut = Index(0)

@@ -1,0 +1,57 @@
+[package]
+name = "utilify-asn1-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+serde = { version = "1", features = ["derive"] }
+utilify-asn1 = { path = "..", features = ["serde"] }
+
+[workspace]
+
+[[bin]]
+name = "parse_der"
+path = "fuzz_targets/parse_der.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parse_ber"
+path = "fuzz_targets/parse_ber.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parse_cer"
+path = "fuzz_targets/parse_cer.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "stream"
+path = "fuzz_targets/stream.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "encode"
+path = "fuzz_targets/encode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "serde"
+path = "fuzz_targets/serde.rs"
+test = false
+doc = false
+bench = false

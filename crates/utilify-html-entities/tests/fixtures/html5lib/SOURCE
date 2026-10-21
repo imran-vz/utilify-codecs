@@ -1,0 +1,4 @@
+html5lib-tests, https://github.com/html5lib/html5lib-tests
+commit c777c408b61078ea2eb4acefc2535f54dbc8b28a
+files: tokenizer/namedEntities.test, tokenizer/numericEntities.test, tokenizer/entities.test
+license: MIT (see LICENSE in this directory)

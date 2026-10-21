@@ -1,0 +1,91 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: swatinem/rust-cache@v2
+      - run: cargo fmt --all -- --check
+      - name: Fuzz targets are formatted (separate workspaces)
+        run: rustfmt --edition 2024 --check crates/*/fuzz/fuzz_targets/*.rs
+      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - run: cargo test --workspace --all-features
+      - run: cargo doc --workspace --no-deps
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+  msrv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.85
+      - uses: swatinem/rust-cache@v2
+      # MSRV applies to the libraries; dev-dependencies (proptest) need newer Rust.
+      - run: cargo check --workspace --lib --all-features
+      - run: cargo check --workspace --lib --no-default-features
+
+  features:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: taiki-e/install-action@cargo-hack
+      - uses: swatinem/rust-cache@v2
+      # Every feature on its own, with and without defaults, per crate.
+      - run: cargo hack check --workspace --lib --each-feature --no-dev-deps
+      - run: cargo hack clippy --workspace --lib --each-feature --no-dev-deps -- -D warnings
+      - run: cargo test --workspace
+      - run: cargo test --workspace --no-default-features --lib
+      - name: serde_json arbitrary_precision representation
+        run: cargo test -p utilify-js-json --features serde,serde_json,serde_json/arbitrary_precision
+
+  no_std:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: thumbv7em-none-eabihf
+      - uses: swatinem/rust-cache@v2
+      - name: Every crate builds with alloc only, no std
+        run: |
+          for dir in crates/*/; do
+            name=$(basename "$dir")
+            [ "$name" = "utilify-alloc-counter" ] && continue
+            cargo check -p "$name" --lib --no-default-features --features alloc --target thumbv7em-none-eabihf
+          done
+
+  fuzz:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@nightly
+      - run: cargo install cargo-fuzz --locked
+      - name: Run every fuzz target briefly
+        run: |
+          for dir in crates/*/fuzz; do
+            [ -d "$dir" ] || continue
+            for target in $(cd "$dir/.." && cargo fuzz list); do
+              seeds=""
+              [ -d "$dir/seeds/$target" ] && seeds="fuzz/seeds/$target"
+              mkdir -p "$dir/corpus/$target"
+              (cd "$dir/.." && cargo fuzz run "$target" "fuzz/corpus/$target" $seeds -- -max_total_time=60)
+            done
+          done

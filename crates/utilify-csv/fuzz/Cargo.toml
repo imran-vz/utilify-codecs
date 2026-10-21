@@ -1,0 +1,61 @@
+[package]
+name = "utilify-csv-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+bytes = "1"
+libfuzzer-sys = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio-util = { version = "0.7", features = ["codec"] }
+utilify-csv = { path = "..", features = ["serde", "serde_json", "utilify-js-json", "tokio-util"] }
+utilify-js-json = { path = "../../utilify-js-json" }
+
+[workspace]
+
+[[bin]]
+name = "read"
+path = "fuzz_targets/read.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "roundtrip"
+path = "fuzz_targets/roundtrip.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "json_to_csv"
+path = "fuzz_targets/json_to_csv.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "stream"
+path = "fuzz_targets/stream.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "serde"
+path = "fuzz_targets/serde.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "serde_json"
+path = "fuzz_targets/serde_json.rs"
+test = false
+doc = false
+bench = false

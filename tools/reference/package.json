@@ -1,0 +1,12 @@
+{
+  "name": "utilify-codecs-reference",
+  "private": true,
+  "description": "Reference implementations used only to generate test fixtures for the utilify-codecs crates (black-box). Never shipped.",
+  "type": "module",
+  "dependencies": {
+    "avsc": "5.7.9",
+    "js-yaml": "5.4.1",
+    "mimelib": "0.3.1",
+    "rison": "0.1.1"
+  }
+}

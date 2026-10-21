@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc e8a0c1412e225e9dac310109b3e4ab88169496a712075382bb7fe6a61f0bb7da # shrinks to (t, d, deflate) = (Null, Null, false), copies = 1, split = 1
+cc 4bcf9281ce2f54868d257e0f9770224c7e3e4ed7735a47494eca4cdfe1e0086e # shrinks to (t, d, _b) = (Null, Null, false), indent = 0, copies = 0
+cc 3060ff5e4df6e2100d8313db8f21de5c70ce0aa684697e11114d2b6f36c82307 # shrinks to (t, d, _b) = (Record([Union([Float, Long])]), Record[Union(1, Long(0))], false), per = 0, sized = false

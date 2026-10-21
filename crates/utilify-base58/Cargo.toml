@@ -1,0 +1,54 @@
+[package]
+name = "utilify-base58"
+description = "Base58 and Base58Check (draft-msporny-base58-03; Bitcoin, Ripple, Flickr and custom alphabets) with strict positioned errors, no_std, serde helpers and sub-quadratic large-input conversion"
+keywords = ["base58", "base58check", "bitcoin", "encoding", "no-std"]
+categories = ["encoding", "no-std", "cryptography::cryptocurrencies"]
+readme = "README.md"
+documentation = "https://docs.rs/utilify-base58"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+include = ["/src/**", "/examples/**", "/Cargo.toml", "/README.md", "/CHANGELOG.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
+
+[features]
+default = ["std"]
+## `std::io` functions and `IoError`.
+std = ["alloc"]
+## `String`/`Vec` APIs, `Display` wrapper and sub-quadratic conversion.
+alloc = ["dep:num-bigint"]
+## `#[serde(with = "utilify_base58::serde")]` helpers.
+serde = ["alloc", "dep:serde"]
+## Base58Check (double SHA-256 checksum).
+check = ["dep:sha2"]
+
+[dependencies]
+num-bigint = { version = "0.5.1", default-features = false, optional = true }
+serde = { workspace = true, optional = true }
+sha2 = { version = "0.10.9", default-features = false, optional = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+serde = { workspace = true, features = ["derive", "std"] }
+serde_json = { workspace = true, features = ["std"] }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[[example]]
+name = "bench"
+required-features = ["alloc"]
+
+[[example]]
+name = "serde"
+required-features = ["serde"]
+
+[[example]]
+name = "check"
+required-features = ["check", "alloc"]
+
+[lints]
+workspace = true

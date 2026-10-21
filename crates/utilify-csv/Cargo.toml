@@ -1,0 +1,81 @@
+[package]
+name = "utilify-csv"
+description = "RFC 4180 CSV: streaming reader and writer with positioned errors, serde, async (tokio, futures-io), and optional JSON conversion"
+keywords = ["csv", "rfc4180", "serde", "parser", "async"]
+categories = ["encoding", "parser-implementations", "no-std"]
+readme = "README.md"
+documentation = "https://docs.rs/utilify-csv"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+include = [
+    "/src/**",
+    "/examples/**",
+    "/Cargo.toml",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/LICENSE-MIT",
+    "/LICENSE-APACHE",
+]
+
+[features]
+default = ["std"]
+# `std::io` readers and writers, `std::error::Error`.
+std = ["alloc", "serde?/std"]
+# The `no_std` build: the crate always needs an allocator.
+alloc = ["serde?/alloc"]
+# A serde data format: rows into structs and back.
+serde = ["dep:serde", "alloc"]
+# CSV <-> `serde_json::Value` conversion and key flattening.
+serde_json = ["std", "dep:serde_json", "serde_json/std"]
+# CSV <-> `utilify_js_json::Value` conversion (JavaScript semantics).
+utilify-js-json = ["std", "dep:utilify-js-json"]
+# Async reader and writer over tokio's `AsyncRead` / `AsyncWrite`.
+tokio = ["std", "dep:tokio"]
+# Async reader and writer over `futures_io::AsyncRead` / `AsyncWrite`.
+futures-io = ["std", "dep:futures-io", "futures-io/std"]
+# `tokio_util::codec::{Decoder, Encoder}` for records.
+tokio-util = ["std", "dep:tokio-util", "tokio-util/codec", "dep:bytes"]
+
+[dependencies]
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+utilify-js-json = { version = "0.1.0", path = "../utilify-js-json", optional = true }
+tokio = { workspace = true, optional = true }
+futures-io = { workspace = true, optional = true }
+tokio-util = { workspace = true, optional = true }
+bytes = { workspace = true, optional = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+serde = { workspace = true, features = ["derive", "std"] }
+serde_json = { workspace = true, features = ["std"] }
+tokio = { workspace = true, features = ["rt", "macros", "io-util"] }
+utilify-js-json = { version = "0.1.0", path = "../utilify-js-json" }
+utilify-alloc-counter = { workspace = true }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[[example]]
+name = "streaming"
+required-features = ["std"]
+
+[[example]]
+name = "serde_rows"
+required-features = ["serde"]
+
+[[example]]
+name = "async_tokio"
+required-features = ["tokio"]
+
+[[example]]
+name = "json"
+required-features = ["serde_json"]
+
+[lints]
+workspace = true

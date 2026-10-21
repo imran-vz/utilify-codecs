@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 7db6773d8fa8a2276e54da6ba05b31d96c039396cead04c28189c56b2d5e3bca # shrinks to rows = [{"":{"b":"x,\"y"},"ab":null}], delim = "a", levels = 0, keep_arrays = false, header = false
+cc 23c9cc319b42daceb8ae40d3252c8d5b8d94c5c44d5c97852a1a3ee2db9cc49d # shrinks to rows = [{"😀":null}], delim = ".", levels = 0, keep_arrays = false, header = false

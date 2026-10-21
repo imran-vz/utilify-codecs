@@ -1,0 +1,4 @@
+# Store every file byte for byte. Test fixtures, reference vectors and fuzz
+# seeds depend on exact bytes (CRLF line endings, binary data), so no
+# line-ending normalisation may apply, whatever the user's global settings.
+* -text

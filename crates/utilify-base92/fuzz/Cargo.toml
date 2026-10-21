@@ -1,0 +1,54 @@
+[package]
+name = "utilify-base92-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+utilify-base92 = { path = "..", features = ["serde", "tokio", "futures-io"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["io-util"] }
+tokio-test = "0.4"
+futures-util = { version = "0.3", features = ["io"] }
+
+[workspace]
+
+[[bin]]
+name = "decode_spec"
+path = "fuzz_targets/decode_spec.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "decode_lenient"
+path = "fuzz_targets/decode_lenient.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "round_trip"
+path = "fuzz_targets/round_trip.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "streaming"
+path = "fuzz_targets/streaming.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "serde"
+path = "fuzz_targets/serde.rs"
+test = false
+doc = false
+bench = false

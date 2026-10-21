@@ -1,0 +1,27 @@
+utilify-html-entities
+Copyright Imran. Licensed under MIT OR Apache-2.0.
+
+This crate contains third-party data:
+
+1. src/table.rs contains the named character references table of the WHATWG
+   HTML Living Standard, section 13.5 "Named character references"
+   (https://html.spec.whatwg.org/multipage/named-characters.html), taken from
+   https://html.spec.whatwg.org/entities.json (Last-Modified
+   Wed, 12 Nov 2025 00:20:03 GMT) and reformatted by
+   tools/html-entities/generate.mjs.
+
+   Copyright (c) WHATWG (Apple, Google, Mozilla, Microsoft).
+   Licensed under the Creative Commons Attribution 4.0 International License,
+   https://creativecommons.org/licenses/by/4.0/
+
+   The replacement table for numeric references to C1 controls in
+   src/decode.rs is from section 13.2.5.84 of the same standard.
+
+2. The ENCODE table in src/table.rs prefers the 252 entity names of HTML 4.01
+   (W3C Recommendation, https://www.w3.org/TR/html4/sgml/entities.html);
+   only the choice of name is derived from that list.
+
+The test fixtures (not included in the package) contain html5lib-tests
+(MIT, tests/fixtures/html5lib/LICENSE), the WHATWG entities.json above, the
+HTML 4.01 entity sets (tests/fixtures/w3c/, which carry their own notice), and
+outputs recorded from parse5 (MIT, used black-box; tests/fixtures/parse5/SOURCE).

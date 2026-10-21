@@ -1,0 +1,75 @@
+[package]
+name = "utilify-cobs"
+description = "Consistent Overhead Byte Stuffing (COBS and COBS/R): no_std encoder and strict decoder, incremental state machines, framed std::io, tokio, futures-io and tokio-util codec"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+documentation = "https://docs.rs/utilify-cobs"
+keywords = ["cobs", "framing", "byte-stuffing", "serial", "no-std"]
+categories = ["encoding", "embedded", "network-programming", "no-std", "asynchronous"]
+include = [
+    "/src/**",
+    "/examples/**",
+    "/Cargo.toml",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/LICENSE-MIT",
+    "/LICENSE-APACHE",
+]
+
+[features]
+default = ["std"]
+## `std::io` framing (`FrameReader`, `FrameWriter`) and `std::io::Error` conversions.
+std = ["alloc"]
+## `Vec` APIs without `std`.
+alloc = []
+## Async `FrameReader` / `FrameWriter` over tokio's `AsyncRead` / `AsyncWrite`.
+tokio = ["std", "dep:tokio"]
+## Async `FrameReader` / `FrameWriter` over `futures_io::AsyncRead` / `AsyncWrite`.
+futures-io = ["std", "dep:futures-io"]
+## `CobsCodec` for `tokio_util::codec`.
+tokio-util = ["std", "bytes", "dep:tokio-util"]
+## `encode_to_buf` / `decode_to_buf` over `bytes::BufMut`.
+bytes = ["alloc", "dep:bytes"]
+
+[dependencies]
+bytes = { workspace = true, optional = true }
+futures-io = { workspace = true, optional = true, features = ["std"] }
+tokio = { workspace = true, optional = true }
+tokio-util = { workspace = true, optional = true, features = ["codec"] }
+
+[dev-dependencies]
+proptest = { workspace = true }
+utilify-alloc-counter = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "io-util"] }
+tokio-test = { workspace = true }
+tokio-util = { workspace = true, features = ["codec"] }
+futures-util = { workspace = true, features = ["sink", "std"] }
+bytes = { workspace = true, features = ["std"] }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[[example]]
+name = "embedded"
+required-features = []
+
+[[example]]
+name = "std_io"
+required-features = ["std"]
+
+[[example]]
+name = "tokio_codec"
+required-features = ["tokio-util", "tokio"]
+
+[[example]]
+name = "futures_io"
+required-features = ["futures-io"]
+
+[lints]
+workspace = true

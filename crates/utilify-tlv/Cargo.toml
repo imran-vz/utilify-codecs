@@ -1,0 +1,68 @@
+[package]
+name = "utilify-tlv"
+description = "Tag-length-value: BER-TLV (ISO/IEC 7816-4, EMV) and fixed-size TLV, with zero-copy parsing, a writer, stream readers, async and tokio-util codecs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+documentation = "https://docs.rs/utilify-tlv"
+keywords = ["tlv", "ber-tlv", "emv", "iso7816", "no-std"]
+categories = ["parser-implementations", "encoding", "no-std", "asynchronous"]
+include = [
+    "/src/**",
+    "/examples/**",
+    "/Cargo.toml",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/LICENSE-MIT",
+    "/LICENSE-APACHE",
+]
+
+[features]
+default = ["std"]
+std = ["alloc", "serde?/std"]
+alloc = ["serde?/alloc"]
+serde = ["dep:serde"]
+tokio = ["std", "dep:tokio"]
+futures-io = ["std", "dep:futures-io"]
+tokio-util = ["std", "dep:tokio-util", "tokio-util/codec", "dep:bytes"]
+
+[dependencies]
+serde = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
+futures-io = { workspace = true, optional = true, features = ["std"] }
+tokio-util = { workspace = true, optional = true }
+bytes = { workspace = true, optional = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+utilify-alloc-counter = { workspace = true }
+serde_json = { workspace = true, features = ["std"] }
+serde_test = "1.0.177"
+tokio = { workspace = true, features = ["rt", "macros", "io-util"] }
+tokio-test = { workspace = true }
+tokio-util = { workspace = true, features = ["codec"] }
+futures-util = { workspace = true, features = ["io", "sink", "std"] }
+bytes = { workspace = true, features = ["std"] }
+
+[[example]]
+name = "stream"
+required-features = ["std"]
+
+[[example]]
+name = "codec"
+required-features = ["tokio-util", "tokio"]
+
+[[example]]
+name = "serde_json"
+required-features = ["serde", "std"]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true

@@ -1,0 +1,134 @@
+[package]
+name = "utilify-amf"
+description = "Action Message Format (AMF 0 and AMF 3): value model, strict streaming decoders and encoders, serde data format, async I/O and packets"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+documentation = "https://docs.rs/utilify-amf"
+keywords = ["amf", "amf3", "flash", "rtmp", "serde"]
+categories = ["encoding", "parser-implementations", "no-std"]
+include = ["/src/**", "/Cargo.toml", "/README.md", "/CHANGELOG.md", "/DESIGN.md", "/LICENSE-MIT", "/LICENSE-APACHE", "/examples/**"]
+
+[features]
+default = ["std"]
+# `std::io` streaming, `std::error::Error`, hash-map tables.
+std = ["alloc", "serde?/std", "serde_json?/std"]
+# `no_std` + `alloc` value model, decoders and encoders.
+alloc = []
+# serde data format and `Serialize` / `Deserialize` for the value types.
+serde = ["dep:serde", "alloc"]
+# Conversions between the value types and `serde_json::Value`.
+serde_json = ["dep:serde_json", "alloc"]
+# Conversions between the value types and `utilify_js_json::Value`.
+utilify-js-json = ["dep:utilify-js-json", "std"]
+# Async streaming over `tokio::io`.
+tokio = ["dep:tokio", "std"]
+# Async streaming over `futures_io`.
+futures-io = ["dep:futures-io", "std"]
+# `tokio_util::codec` decoders and encoders.
+tokio-util = ["dep:tokio-util", "dep:bytes", "std"]
+
+[dependencies]
+serde = { workspace = true, optional = true, features = ["alloc"] }
+serde_json = { workspace = true, optional = true, features = ["alloc"] }
+tokio = { workspace = true, optional = true, features = ["io-util"] }
+tokio-util = { workspace = true, optional = true, features = ["codec"] }
+futures-io = { workspace = true, optional = true, features = ["std"] }
+bytes = { workspace = true, optional = true, features = ["std"] }
+utilify-js-json = { version = "0.1.0", path = "../utilify-js-json", optional = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+serde = { workspace = true, features = ["derive", "std"] }
+serde_bytes = { workspace = true, features = ["std"] }
+serde_json = { workspace = true, features = ["std"] }
+tokio = { workspace = true, features = ["io-util", "rt", "macros"] }
+tokio-test = { workspace = true }
+utilify-js-json = { version = "0.1.0", path = "../utilify-js-json" }
+tokio-util = { workspace = true, features = ["codec"] }
+bytes = { workspace = true, features = ["std"] }
+futures-io = { workspace = true, features = ["std"] }
+utilify-alloc-counter = { workspace = true }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true
+
+[[test]]
+name = "review13"
+required-features = ["tokio", "futures-io"]
+
+[[test]]
+name = "review12"
+required-features = ["tokio", "tokio-util"]
+
+[[test]]
+name = "review11"
+required-features = ["tokio-util"]
+
+[[test]]
+name = "review10"
+required-features = ["tokio", "tokio-util"]
+
+[[test]]
+name = "review9"
+required-features = ["serde", "tokio"]
+
+[[test]]
+name = "review8"
+required-features = ["tokio"]
+
+[[test]]
+name = "review5"
+required-features = ["serde", "tokio"]
+
+[[test]]
+name = "review4"
+required-features = ["serde", "tokio"]
+
+[[test]]
+name = "review3"
+required-features = ["serde", "tokio", "futures-io", "tokio-util"]
+
+[[test]]
+name = "review2"
+required-features = ["serde", "tokio", "futures-io"]
+
+[[test]]
+name = "review"
+required-features = ["serde", "serde_json", "tokio", "futures-io", "tokio-util"]
+
+[[test]]
+name = "serde"
+required-features = ["serde"]
+
+[[test]]
+name = "stream"
+required-features = ["std", "tokio", "futures-io", "tokio-util"]
+
+[[example]]
+name = "serde"
+required-features = ["serde"]
+
+[[example]]
+name = "stream"
+required-features = ["std"]
+
+[[example]]
+name = "tokio"
+required-features = ["tokio", "serde"]
+
+[[example]]
+name = "externalizable"
+required-features = ["std"]
+
+[[example]]
+name = "json"
+required-features = ["serde_json"]

@@ -1,0 +1,84 @@
+[package]
+name = "utilify-codepages"
+description = "Legacy code pages by Windows code page number (Windows, OEM/DOS, ISO 8859, EBCDIC, Mac, CJK, ISO-2022, HZ, ISCII, UTF-7/16/32) with their published mappings: one-shot, streaming, std::io and async adapters, no_std"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+documentation = "https://docs.rs/utilify-codepages"
+keywords = ["codepage", "encoding", "charset", "ebcdic", "shift-jis"]
+categories = ["encoding", "text-processing", "no-std"]
+include = ["/src/**", "/examples/**", "/Cargo.toml", "/README.md", "/CHANGELOG.md", "/LICENSE-MIT", "/LICENSE-APACHE", "/NOTICE"]
+
+[features]
+default = ["std", "windows", "oem", "iso8859", "ebcdic", "mac", "cjk", "iscii", "misc"]
+# std::io adapters, From<Error> for std::io::Error, OnceLock table cache.
+std = ["alloc"]
+# Every encoder and decoder in no_std + alloc builds.
+alloc = ["dep:once_cell"]
+# serde impls (CodePage, Options, ...) and helpers storing text as code-page bytes.
+serde = ["alloc", "dep:serde"]
+# Async DecodeReader / EncodeWriter over tokio's AsyncRead / AsyncWrite.
+tokio = ["std", "dep:tokio"]
+# Async DecodeReader / EncodeWriter over futures-io's AsyncRead / AsyncWrite.
+futures-io = ["std", "dep:futures-io"]
+# Windows ANSI code pages 874 and 1250-1258.
+windows = []
+# OEM / DOS code pages (437, 720, 737, 775, 808, 850, 852, ...).
+oem = []
+# ISO/IEC 8859-1 ... 8859-16 (28591-28606, 38598).
+iso8859 = []
+# EBCDIC code pages (37, 500, 870, 875, 1026, 1047, 1140-1149, 20273-21025, ...).
+ebcdic = []
+# Single-byte Mac OS code pages (10000, 10004-10082).
+mac = []
+# Double-byte and stateful CJK code pages (932, 936, 949, 950, 1361, EUC,
+# Mac CJK, Taiwanese 20000-20005, GB18030, ISO-2022, HZ). The largest tables.
+cjk = []
+# ISCII (IS 13194:1991) code pages 57002-57011.
+iscii = []
+# KOI8-R/U, IA5 variants, T.61, ISO 6937, Arabic ASMO 708, Atari ST, Ext Alpha.
+misc = []
+
+[dependencies]
+once_cell = { version = "1.21", default-features = false, features = ["race", "alloc"], optional = true }
+serde = { workspace = true, optional = true, features = ["alloc", "derive"] }
+tokio = { workspace = true, optional = true }
+futures-io = { workspace = true, optional = true, features = ["std"] }
+
+[dev-dependencies]
+proptest = { workspace = true }
+serde = { workspace = true, features = ["derive", "std"] }
+serde_json = { workspace = true, features = ["std"] }
+tokio = { workspace = true, features = ["io-util", "rt", "macros"] }
+futures-util = { workspace = true, features = ["io", "std"] }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[[example]]
+name = "convert"
+required-features = ["std"]
+
+[[example]]
+name = "stream"
+required-features = ["std"]
+
+[[example]]
+name = "async_tokio"
+required-features = ["tokio"]
+
+[[example]]
+name = "async_futures"
+required-features = ["futures-io"]
+
+[[example]]
+name = "serde"
+required-features = ["serde"]
+
+[lints]
+workspace = true

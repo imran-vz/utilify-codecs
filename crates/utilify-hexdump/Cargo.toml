@@ -1,0 +1,72 @@
+[package]
+name = "utilify-hexdump"
+description = "Hex dumps both ways: hexdump -C, xxd and od formats, custom layouts, strict parsing with detection, streaming and async adapters, and delimited hex strings"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+documentation = "https://docs.rs/utilify-hexdump"
+keywords = ["hexdump", "xxd", "hex", "od", "no-std"]
+categories = ["encoding", "parser-implementations", "no-std", "asynchronous"]
+include = [
+    "/src/**",
+    "/examples/**",
+    "/Cargo.toml",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/DESIGN.md",
+    "/LICENSE-MIT",
+    "/LICENSE-APACHE",
+]
+
+[features]
+default = ["std"]
+std = ["alloc"]
+alloc = []
+serde = ["dep:serde", "alloc"]
+tokio = ["dep:tokio", "std"]
+futures-io = ["dep:futures-io", "std"]
+
+[dependencies]
+serde = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
+futures-io = { workspace = true, optional = true, features = ["std"] }
+
+[dev-dependencies]
+proptest = { workspace = true }
+serde = { workspace = true, features = ["derive", "std"] }
+serde_json = { workspace = true, features = ["std"] }
+tokio = { workspace = true, features = ["rt", "macros", "io-util", "io-std"] }
+tokio-test = { workspace = true }
+futures-util = { workspace = true, features = ["io", "std"] }
+utilify-alloc-counter = { workspace = true }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[[example]]
+name = "dump"
+required-features = ["std"]
+
+[[example]]
+name = "undump"
+required-features = ["std"]
+
+[[example]]
+name = "tokio_dump"
+required-features = ["tokio"]
+
+[[example]]
+name = "futures_hex"
+required-features = ["futures-io"]
+
+[[example]]
+name = "fingerprint"
+required-features = ["serde"]
+
+[lints]
+workspace = true

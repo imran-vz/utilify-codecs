@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 4af9bb0b55a382d13f77be6da6650068a378e286b3a1af15c7277b15d4ac6fff # shrinks to data = [1, 132, 0, 16, 0, 0, 0, 0, 0], chunks = [1], opts = BerOptions { max_depth: 1, max_tag_len: 1, max_length_bytes: 4, emv_length_limits: false, allow_ff_tags: false, max_value_len: 18446744073709551615, require_minimal_tag: false, require_minimal_length: false, padding: None, padding_in_constructed: false, parse_constructed: false }

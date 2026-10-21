@@ -1,0 +1,76 @@
+[package]
+name = "utilify-avro-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+utilify-avro = { path = "..", features = ["snappy", "serde", "tokio-util", "futures-io"] }
+futures = "0.3"
+serde_json = "1"
+serde = { version = "1", features = ["derive"] }
+bytes = "1"
+serde_bytes = "0.11"
+tokio-util = { version = "0.7", features = ["codec"] }
+
+[workspace]
+
+[[bin]]
+name = "container"
+path = "fuzz_targets/container.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "datum"
+path = "fuzz_targets/datum.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "schema"
+path = "fuzz_targets/schema.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "container_stream"
+path = "fuzz_targets/container_stream.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "json_read"
+path = "fuzz_targets/json_read.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "resolve"
+path = "fuzz_targets/resolve.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "serde_de"
+path = "fuzz_targets/serde_de.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "single_object_codec"
+path = "fuzz_targets/single_object_codec.rs"
+test = false
+doc = false
+bench = false

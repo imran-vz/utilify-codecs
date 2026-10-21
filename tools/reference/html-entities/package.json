@@ -1,0 +1,9 @@
+{
+  "name": "utilify-html-entities-reference",
+  "private": true,
+  "description": "Black-box oracle for utilify-html-entities: parse5, a WHATWG-conformant HTML tokenizer. Used only to generate test fixtures; never shipped.",
+  "type": "module",
+  "dependencies": {
+    "parse5": "8.0.1"
+  }
+}

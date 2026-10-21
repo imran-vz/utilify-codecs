@@ -1,0 +1,64 @@
+[package]
+name = "utilify-rison"
+description = "Rison, O-Rison and A-Rison (compact JSON for URIs): strict spec encoder and decoder, serde data format, URI helpers, stack-safe"
+keywords = ["rison", "serde", "uri", "url", "query-string"]
+categories = ["encoding", "parser-implementations", "web-programming", "no-std"]
+readme = "README.md"
+documentation = "https://docs.rs/utilify-rison"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+include = [
+    "/src/**",
+    "/examples/**",
+    "/Cargo.toml",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/LICENSE-MIT",
+    "/LICENSE-APACHE",
+]
+
+[features]
+default = ["std"]
+# `std::io` entry points; implies `alloc`.
+std = ["alloc", "serde?/std", "serde_json?/std"]
+# `no_std` + `alloc` build of the core (Value, decoder, encoder, URI helpers).
+alloc = ["dep:ryu-js"]
+# A full serde data format, and `Serialize` / `Deserialize` for `Value`.
+serde = ["alloc", "dep:serde", "serde/alloc"]
+# `Value` <-> `serde_json::Value` conversions.
+serde_json = ["alloc", "dep:serde_json", "serde_json/alloc"]
+# `Value` <-> `utilify_js_json::Value` conversions.
+utilify-js-json = ["std", "dep:utilify-js-json"]
+
+[dependencies]
+# JavaScript-compatible shortest float formatting (no_std).
+ryu-js = { version = "1.0.3", default-features = false, optional = true }
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+utilify-js-json = { version = "0.1.0", path = "../utilify-js-json", optional = true }
+
+[dev-dependencies]
+utilify-alloc-counter = { workspace = true }
+proptest = { workspace = true }
+serde = { workspace = true, features = ["derive", "std"] }
+serde_json = { workspace = true, features = ["std", "float_roundtrip"] }
+serde_bytes = { workspace = true, features = ["std"] }
+
+[[example]]
+name = "serde"
+required-features = ["serde"]
+
+[[example]]
+name = "serde_json"
+required-features = ["serde", "serde_json"]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true

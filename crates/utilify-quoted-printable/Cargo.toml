@@ -1,0 +1,64 @@
+[package]
+name = "utilify-quoted-printable"
+description = "Quoted-Printable (RFC 2045 §6.7) and RFC 2047 \"Q\" encoding: strict and lenient decoding, text and binary modes, streaming and async adapters, serde helpers, no_std"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+documentation = "https://docs.rs/utilify-quoted-printable"
+keywords = ["quoted-printable", "mime", "rfc2045", "email", "encoding"]
+categories = ["encoding", "email", "no-std"]
+include = ["/src/**", "/examples/**", "/Cargo.toml", "/README.md", "/CHANGELOG.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
+
+[features]
+default = ["std"]
+## `std::io` adapters and `From<Error> for std::io::Error`.
+std = ["alloc"]
+## Every encoder and decoder, in `no_std` + `alloc` builds.
+alloc = []
+## `serde` helper modules for `#[serde(with = "…")]`.
+serde = ["alloc", "dep:serde"]
+## Async adapters over tokio's `AsyncRead` / `AsyncWrite`.
+tokio = ["std", "dep:tokio"]
+## Async adapters over `futures-io`'s `AsyncRead` / `AsyncWrite`.
+futures-io = ["std", "dep:futures-io"]
+
+[dependencies]
+serde = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
+futures-io = { workspace = true, optional = true, features = ["std"] }
+
+[dev-dependencies]
+proptest = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true, features = ["std"] }
+tokio = { workspace = true, features = ["io-util", "rt", "macros"] }
+tokio-test = { workspace = true }
+futures-util = { workspace = true, features = ["io"] }
+utilify-alloc-counter = { workspace = true }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[[example]]
+name = "stream"
+required-features = ["std"]
+
+[[example]]
+name = "async_tokio"
+required-features = ["tokio"]
+
+[[example]]
+name = "async_futures"
+required-features = ["futures-io"]
+
+[[example]]
+name = "serde"
+required-features = ["serde"]
+
+[lints]
+workspace = true

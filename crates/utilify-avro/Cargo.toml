@@ -1,0 +1,108 @@
+[package]
+name = "utilify-avro"
+description = "Apache Avro 1.12: schemas, binary and JSON encodings, schema resolution, object container files (sync and async), single-object encoding, serde"
+keywords = ["avro", "serde", "schema", "serialization", "container"]
+categories = ["encoding", "parser-implementations", "no-std"]
+readme = "README.md"
+documentation = "https://docs.rs/utilify-avro"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+include = [
+    "/src/**",
+    "/examples/**",
+    "/Cargo.toml",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/DESIGN.md",
+    "/LICENSE-MIT",
+    "/LICENSE-APACHE",
+]
+
+[features]
+default = ["std"]
+# std::io streaming, std::error::Error, hashed name tables, random sync
+# markers, cached fingerprints.
+std = ["alloc", "serde?/std", "serde_json?/std"]
+# The no_std core always needs `alloc`; this feature exists so that
+# `--features alloc` names that build explicitly.
+alloc = []
+# Schema-driven serde data format, and Serialize / Deserialize for Datum.
+serde = ["dep:serde", "alloc"]
+# Datum <-> serde_json::Value per the JSON encoding; Schema::from_serde_json.
+serde_json = ["dep:serde_json", "alloc"]
+# Datum -> utilify_js_json::Value, Schema::from_value.
+utilify-js-json = ["dep:utilify-js-json", "std"]
+# Async container reader / writer over tokio::io.
+tokio = ["dep:tokio", "std"]
+# Async container reader / writer over futures-io.
+futures-io = ["dep:futures-io", "std"]
+# tokio_util::codec for single-object messages.
+tokio-util = ["dep:tokio-util", "dep:bytes", "std"]
+# Optional container codecs (§ Optional Codecs).
+snappy = ["dep:snap", "std"]
+zstandard = ["dep:zstd", "std"]
+bzip2 = ["dep:bzip2", "std"]
+xz = ["dep:liblzma", "std"]
+# Schema fingerprints besides CRC-64-AVRO (§ Schema Fingerprints).
+md5 = ["dep:md-5"]
+sha256 = ["dep:sha2"]
+
+[dependencies]
+ryu-js = { version = "1.0.3", default-features = false }
+miniz_oxide = { version = "0.9.1", default-features = false, features = ["with-alloc"] }
+serde = { workspace = true, optional = true, features = ["alloc"] }
+serde_json = { workspace = true, optional = true, features = ["alloc"] }
+utilify-js-json = { version = "0.1.0", path = "../utilify-js-json", optional = true }
+tokio = { workspace = true, optional = true, features = ["io-util"] }
+futures-io = { workspace = true, optional = true, features = ["std"] }
+tokio-util = { workspace = true, optional = true, features = ["codec"] }
+bytes = { workspace = true, optional = true }
+snap = { version = "1.1.1", optional = true }
+zstd = { version = "0.13.3", optional = true, default-features = false }
+bzip2 = { version = "0.6.1", optional = true }
+liblzma = { version = "0.4.5", optional = true }
+md-5 = { version = "0.10.6", optional = true, default-features = false }
+sha2 = { version = "0.10.9", optional = true, default-features = false }
+
+[dev-dependencies]
+proptest = { workspace = true }
+# A big-integer model for the exact number-token tests.
+num-bigint = { version = "0.5.1", default-features = false, features = ["std"] }
+serde = { workspace = true, features = ["derive", "std"] }
+serde_json = { workspace = true, features = ["std"] }
+serde_bytes = { workspace = true, features = ["std"] }
+tokio = { workspace = true, features = ["io-util", "rt", "macros", "fs"] }
+tokio-util = { workspace = true, features = ["codec", "io"] }
+futures = "0.3.31"
+utilify-alloc-counter = { workspace = true }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true
+
+[[example]]
+name = "container"
+required-features = ["std"]
+
+[[example]]
+name = "serde"
+required-features = ["serde", "std"]
+
+[[example]]
+name = "resolution"
+required-features = ["std"]
+
+[[example]]
+name = "tokio"
+required-features = ["tokio"]
+
+[[example]]
+name = "single_object_codec"
+required-features = ["tokio-util"]

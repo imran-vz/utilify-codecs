@@ -1,0 +1,72 @@
+[package]
+name = "utilify-base45"
+description = "Base45 (RFC 9285): strict, no_std, zero-allocation slice APIs, streaming and async adapters, serde helpers, custom alphabets"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+documentation = "https://docs.rs/utilify-base45"
+keywords = ["base45", "rfc9285", "encoding", "qr-code", "no-std"]
+categories = ["encoding", "no-std", "asynchronous"]
+include = [
+    "/src/**",
+    "/examples/**",
+    "/Cargo.toml",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/LICENSE-MIT",
+    "/LICENSE-APACHE",
+]
+
+[features]
+default = ["std"]
+## `std::io` adapters and `From<Error> for std::io::Error`.
+std = ["alloc"]
+## `String` / `Vec` APIs.
+alloc = []
+## `serde` helper modules for `#[serde(with = "...")]`.
+serde = ["alloc", "dep:serde", "serde/alloc"]
+## Async adapters over `tokio::io`.
+tokio = ["std", "dep:tokio"]
+## Async adapters over `futures-io`.
+futures-io = ["std", "dep:futures-io"]
+
+[dependencies]
+serde = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
+futures-io = { workspace = true, optional = true, features = ["std"] }
+
+[dev-dependencies]
+proptest = { workspace = true }
+serde = { workspace = true, features = ["derive", "std"] }
+serde_json = { workspace = true, features = ["std"] }
+tokio = { workspace = true, features = ["io-util", "rt", "macros"] }
+tokio-test = { workspace = true }
+futures-util = { workspace = true, features = ["io", "std"] }
+utilify-alloc-counter = { workspace = true }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[[example]]
+name = "stream"
+required-features = ["std"]
+
+[[example]]
+name = "serde"
+required-features = ["serde"]
+
+[[example]]
+name = "tokio"
+required-features = ["tokio"]
+
+[[example]]
+name = "futures_io"
+required-features = ["futures-io"]
+
+[lints]
+workspace = true

@@ -1,0 +1,66 @@
+[package]
+name = "utilify-base62"
+description = "Base62 as big-integer radix conversion: GMP, inverted or custom alphabets, explicit leading-zero policy (preserve, integer, fixed width), u64/u128 IDs, strict or lenient decoding, no_std"
+keywords = ["base62", "encoding", "radix", "id", "no_std"]
+categories = ["encoding", "no-std", "no-std::no-alloc"]
+readme = "README.md"
+documentation = "https://docs.rs/utilify-base62"
+include = [
+    "/src/**",
+    "/examples/**",
+    "/benches/**",
+    "/Cargo.toml",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/DESIGN.md",
+    "/LICENSE-MIT",
+    "/LICENSE-APACHE",
+]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[features]
+default = ["std"]
+## `std::io` helpers and `From<Error> for std::io::Error`.
+std = ["alloc"]
+## Byte-string APIs (`no_std` + `alloc`).
+alloc = ["dep:num-bigint", "serde?/alloc"]
+## `#[serde(with = "…")]` helper modules.
+serde = ["dep:serde"]
+
+[dependencies]
+num-bigint = { version = "0.5.1", default-features = false, optional = true }
+serde = { workspace = true, optional = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+serde = { workspace = true, features = ["derive", "std"] }
+serde_json = { workspace = true, features = ["std"] }
+utilify-alloc-counter = { workspace = true }
+
+[[bench]]
+name = "throughput"
+harness = false
+required-features = ["alloc"]
+
+[[example]]
+name = "short_ids"
+
+[[example]]
+name = "serde_fields"
+required-features = ["serde", "alloc"]
+
+[[example]]
+name = "io_helpers"
+required-features = ["std"]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true

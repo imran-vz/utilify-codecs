@@ -1,0 +1,45 @@
+[package]
+name = "utilify-tlv-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+utilify-tlv = { path = "..", features = ["serde", "tokio-util"] }
+bytes = "1"
+serde_json = "1"
+tokio-util = { version = "0.7", features = ["codec"] }
+
+[workspace]
+
+[[bin]]
+name = "ber"
+path = "fuzz_targets/ber.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fixed"
+path = "fuzz_targets/fixed.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "stream"
+path = "fuzz_targets/stream.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "serde"
+path = "fuzz_targets/serde.rs"
+test = false
+doc = false
+bench = false

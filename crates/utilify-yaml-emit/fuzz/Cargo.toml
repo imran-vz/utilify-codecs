@@ -1,0 +1,46 @@
+[package]
+name = "utilify-yaml-emit-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+saphyr = "0.2.2"
+saphyr-parser = "0.2.2"
+serde_json = { version = "1", features = ["preserve_order"] }
+utilify-js-json = { path = "../../utilify-js-json" }
+utilify-yaml-emit = { path = "..", features = ["utilify-js-json", "futures-io"] }
+
+[workspace]
+
+[[bin]]
+name = "emit"
+path = "fuzz_targets/emit.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "roundtrip"
+path = "fuzz_targets/roundtrip.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "events"
+path = "fuzz_targets/events.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "serde"
+path = "fuzz_targets/serde.rs"
+test = false
+doc = false
+bench = false

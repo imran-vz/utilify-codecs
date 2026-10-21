@@ -1,0 +1,59 @@
+[package]
+name = "utilify-rison-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+utilify-rison = { path = "..", features = ["serde", "serde_json", "utilify-js-json"] }
+utilify-js-json = { path = "../../utilify-js-json" }
+
+[workspace]
+
+[[bin]]
+name = "decode"
+path = "fuzz_targets/decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "round_trip"
+path = "fuzz_targets/round_trip.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "encode_json"
+path = "fuzz_targets/encode_json.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "serde_value"
+path = "fuzz_targets/serde_value.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "serde_typed"
+path = "fuzz_targets/serde_typed.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "uri_decode"
+path = "fuzz_targets/uri_decode.rs"
+test = false
+doc = false
+bench = false

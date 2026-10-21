@@ -1,0 +1,76 @@
+[package]
+name = "utilify-yaml-emit"
+description = "YAML 1.2.2 emitter (no parser): event API, serde Serializer, io/fmt/async sinks, safe scalar styles with core and YAML 1.1-safe quoting"
+keywords = ["yaml", "emitter", "serializer", "serde", "no_std"]
+categories = ["encoding", "value-formatting", "no-std"]
+readme = "README.md"
+documentation = "https://docs.rs/utilify-yaml-emit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+include = ["/src/**", "/examples/**", "/Cargo.toml", "/README.md", "/CHANGELOG.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
+
+[features]
+default = ["std", "serde"]
+# `no_std` + `alloc` build (the crate always needs an allocator).
+alloc = ["serde?/alloc"]
+# `std::io` sinks and `std::io::Error` sources.
+std = ["alloc", "serde?/std"]
+# serde `Serializer`, `to_string`, `to_writer`, ...
+serde = ["alloc", "dep:serde"]
+# `to_yaml*` for `utilify_js_json::Value`.
+utilify-js-json = ["std", "dep:utilify-js-json"]
+# Async emitter and writer helpers over `tokio::io::AsyncWrite`.
+tokio = ["std", "dep:tokio"]
+# The same over `futures_io::AsyncWrite`.
+futures-io = ["std", "dep:futures-io", "dep:futures-util"]
+
+[dependencies]
+serde = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true, features = ["io-util"] }
+futures-io = { workspace = true, optional = true, features = ["std"] }
+futures-util = { workspace = true, optional = true, features = ["io", "std"] }
+utilify-js-json = { version = "0.1.0", path = "../utilify-js-json", optional = true }
+# SHA-256 digests of long mapping keys (duplicate detection).
+sha2 = { version = "0.10.9", default-features = false }
+
+[dev-dependencies]
+proptest = "1"
+saphyr = "0.2.2"
+saphyr-parser = "0.2.2"
+utilify-alloc-counter = { workspace = true }
+serde = { workspace = true, features = ["derive", "std"] }
+serde_json = { workspace = true, features = ["std", "preserve_order"] }
+serde_yaml = "0.9.34"
+tokio = { workspace = true, features = ["io-util", "rt", "macros"] }
+tokio-test.workspace = true
+futures-util = { workspace = true, features = ["io", "std"] }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true
+
+[[example]]
+name = "emit_corpus"
+required-features = ["utilify-js-json", "serde"]
+
+[[example]]
+name = "serde_struct"
+required-features = ["serde"]
+
+[[example]]
+name = "events"
+
+[[example]]
+name = "tokio_stream"
+required-features = ["tokio"]
+
+[[example]]
+name = "emit_events"
+required-features = ["serde"]

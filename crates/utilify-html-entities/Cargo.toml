@@ -1,0 +1,68 @@
+[package]
+name = "utilify-html-entities"
+description = "HTML character references per the WHATWG HTML standard: tokenizer-exact decoding with error reports, streaming, and configurable encoding"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+documentation = "https://docs.rs/utilify-html-entities"
+keywords = ["html", "entities", "escape", "unescape", "whatwg"]
+categories = ["encoding", "parser-implementations", "web-programming", "no-std"]
+include = [
+    "/src/**",
+    "/examples/**",
+    "/Cargo.toml",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/LICENSE-MIT",
+    "/LICENSE-APACHE",
+    "/NOTICE",
+]
+
+[features]
+default = ["std"]
+## `std::io` adapters and `From<Error> for std::io::Error`.
+std = ["alloc"]
+## `Cow` / `String` / `Vec` APIs.
+alloc = []
+## Async adapters over `tokio::io`.
+tokio = ["std", "dep:tokio"]
+## Async adapters over `futures_io` (runtime-agnostic).
+futures-io = ["std", "dep:futures-io"]
+
+[dependencies]
+tokio = { workspace = true, optional = true }
+futures-io = { workspace = true, optional = true, features = ["std"] }
+
+[dev-dependencies]
+proptest = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "rt", "macros"] }
+tokio-test = { workspace = true }
+futures-util = { workspace = true, features = ["io", "std"] }
+utilify-alloc-counter = { workspace = true }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true
+
+[[example]]
+name = "stream"
+required-features = ["std"]
+
+[[example]]
+name = "escape"
+required-features = ["alloc"]
+
+[[example]]
+name = "async_tokio"
+required-features = ["tokio"]
+
+[[example]]
+name = "async_futures"
+required-features = ["futures-io"]

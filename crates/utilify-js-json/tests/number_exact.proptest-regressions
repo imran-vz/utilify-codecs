@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 056d73382327838c3db739523d634f53f9619a29335a97c584b17988f433823c # shrinks to bits = 13, halfway = true, nudge = 0, zeros = 0, shift = 0, negative = false
+cc 5c539fbb364dd66774efcccda5585116472723a2ee8d4989e21df8132c648d70 # shrinks to negative = false, int = "0", frac = Some("151280506470097642"), exp = Some(-145)
+cc ead0b3eec90eea6e9d033f480ae2daf45b8bc1720ffeb9c9ebf73357f765b064 # shrinks to negative = false, int_digits = "629615614137776646", int_zeros = 0, frac_lead = 0, frac_digits = None, frac_trail = 0, target = -77, exp_form = 0

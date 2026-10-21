@@ -1,0 +1,55 @@
+[package]
+name = "utilify-rfc2047"
+description = "MIME header encoded-words (RFC 2047, RFC 2231 language tags): decoding to Cow, encoding with folding, a token iterator, pluggable charsets, no_std"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+documentation = "https://docs.rs/utilify-rfc2047"
+keywords = ["rfc2047", "mime", "email", "encoded-word", "header"]
+categories = ["encoding", "email", "no-std"]
+include = ["/src/**", "/examples/**", "/Cargo.toml", "/README.md", "/CHANGELOG.md", "/DESIGN.md", "/LICENSE-MIT", "/LICENSE-APACHE", "/NOTICE"]
+
+[features]
+default = ["std", "codepages"]
+# std::io integration (From<Error> for std::io::Error).
+std = ["alloc"]
+# The whole API, no_std + alloc (US-ASCII, ISO-8859-1 and UTF-8 built in).
+alloc = ["utilify-quoted-printable/alloc"]
+# The IANA-registered charsets of utilify-codepages (needs std).
+codepages = ["std", "dep:utilify-codepages"]
+
+[dependencies]
+utilify-quoted-printable = { version = "0.1.0", path = "../utilify-quoted-printable", default-features = false }
+utilify-codepages = { version = "0.1.0", path = "../utilify-codepages", optional = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+utilify-alloc-counter = { workspace = true }
+encoding_rs = "0.8.35"
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[[example]]
+name = "encoding_rs"
+required-features = ["std"]
+
+[[example]]
+name = "decode"
+required-features = ["codepages"]
+
+[[example]]
+name = "tokens"
+required-features = ["std"]
+
+[[example]]
+name = "encode_field"
+required-features = ["codepages"]
+
+[lints]
+workspace = true

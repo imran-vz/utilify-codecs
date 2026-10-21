@@ -1,0 +1,72 @@
+[package]
+name = "utilify-base92"
+description = "Base92 encoding (thenoviceoof's base92): strict by default, lenient on request, no_std, streaming, async and serde support"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+documentation = "https://docs.rs/utilify-base92"
+keywords = ["base92", "encoding", "binary-to-text", "no_std", "serde"]
+categories = ["encoding", "no-std", "no-std::no-alloc"]
+include = [
+    "/src/**",
+    "/examples/**",
+    "/Cargo.toml",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/LICENSE-MIT",
+    "/LICENSE-APACHE",
+]
+
+[features]
+default = ["std"]
+## `std::io` adapters and `From<Error> for std::io::Error`.
+std = ["alloc"]
+## `String` / `Vec` APIs in `no_std` builds.
+alloc = []
+## `serde` helper modules for `#[serde(with = "...")]`.
+serde = ["dep:serde", "alloc"]
+## Async adapters over tokio's `AsyncRead` / `AsyncWrite`.
+tokio = ["dep:tokio", "std"]
+## Async adapters over futures-io's `AsyncRead` / `AsyncWrite`.
+futures-io = ["dep:futures-io", "std"]
+
+[dependencies]
+serde = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
+futures-io = { workspace = true, optional = true, features = ["std"] }
+
+[dev-dependencies]
+proptest = { workspace = true }
+serde = { workspace = true, features = ["derive", "std"] }
+serde_json = { workspace = true, features = ["std"] }
+tokio = { workspace = true, features = ["io-util", "rt", "macros"] }
+futures-util = { workspace = true, features = ["io", "std"] }
+tokio-test = { workspace = true }
+utilify-alloc-counter = { workspace = true }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[[example]]
+name = "streaming"
+required-features = ["std"]
+
+[[example]]
+name = "serde"
+required-features = ["serde"]
+
+[[example]]
+name = "tokio"
+required-features = ["tokio"]
+
+[[example]]
+name = "futures"
+required-features = ["futures-io"]
+
+[lints]
+workspace = true

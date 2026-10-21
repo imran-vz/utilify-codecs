@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 66734f57b6ce643a8f01e4e9f8623ebd5b85a7cf1f475abe711b9656cd4ff1a0 # shrinks to v = {nil: [Str(invalid UTF-8: 80)]}

@@ -1,0 +1,95 @@
+[package]
+name = "utilify-cbor"
+description = "CBOR (RFC 8949): strict validity, preferred and deterministic encoding, serde, streaming and async I/O, CBOR sequences, diagnostic notation and the JSON mapping"
+keywords = ["cbor", "rfc8949", "serde", "serialization", "deterministic"]
+categories = ["encoding", "parser-implementations", "no-std"]
+readme = "README.md"
+documentation = "https://docs.rs/utilify-cbor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+include = [
+    "/src/**",
+    "/examples/**",
+    "/Cargo.toml",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/DESIGN.md",
+    "/LICENSE-MIT",
+    "/LICENSE-APACHE",
+]
+
+[features]
+default = ["std"]
+# `std::io` streaming, `std::error::Error`, random hash keys.
+std = ["alloc", "serde?/std", "serde_json?/std"]
+# The data model, decoder and encoder without `std`.
+alloc = []
+# serde data format, `Serialize`/`Deserialize` for `Value`, `Tagged<T>`.
+serde = ["alloc", "dep:serde", "serde/alloc"]
+# RFC 8949 §6 conversions to and from `serde_json::Value`.
+serde_json = ["alloc", "dep:serde_json", "serde_json/alloc"]
+# RFC 8949 §6 conversions to and from `utilify_js_json::Value` (ECMAScript JSON).
+utilify-js-json = ["std", "dep:utilify-js-json"]
+# Async streaming over `tokio::io::{AsyncRead, AsyncWrite}`.
+tokio = ["std", "dep:tokio", "tokio/io-util"]
+# Async streaming over `futures_io::{AsyncRead, AsyncWrite}`.
+futures-io = ["std", "dep:futures-io", "dep:futures-util", "futures-io/std", "futures-util/io", "futures-util/std"]
+# `tokio_util::codec` encoders and decoders for CBOR sequences.
+tokio-util = ["std", "dep:tokio-util", "tokio-util/codec", "dep:bytes", "bytes/std"]
+
+[dependencies]
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
+tokio-util = { workspace = true, optional = true }
+bytes = { workspace = true, optional = true }
+futures-io = { workspace = true, optional = true }
+futures-util = { workspace = true, optional = true }
+utilify-js-json = { version = "0.1.0", path = "../utilify-js-json", optional = true }
+
+[dev-dependencies]
+utilify-alloc-counter = { workspace = true }
+bincode = "1.3.3"
+proptest = { workspace = true }
+serde = { workspace = true, features = ["derive", "std"] }
+serde_bytes = { workspace = true, features = ["std"] }
+serde_json = { workspace = true, features = ["std"] }
+tokio = { workspace = true, features = ["rt", "macros", "io-util"] }
+tokio-util = { workspace = true, features = ["codec"] }
+futures-util = { workspace = true, features = ["io", "std", "sink"] }
+bytes = { workspace = true, features = ["std"] }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true
+
+[[example]]
+name = "serde"
+required-features = ["serde"]
+
+[[example]]
+name = "stream"
+required-features = ["std"]
+
+[[example]]
+name = "tokio"
+required-features = ["tokio", "serde"]
+
+[[example]]
+name = "codec"
+required-features = ["tokio-util"]
+
+[[example]]
+name = "json"
+required-features = ["serde_json"]
+
+[[example]]
+name = "diagnostic"
+required-features = ["alloc"]

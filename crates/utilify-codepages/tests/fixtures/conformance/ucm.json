@@ -1,0 +1,560 @@
+{
+ "notes": [
+  "Per page: SHA-256 of the sorted lines '<bytes as \\xHH...> U+XXXX |f' for every |0 (round trip) and |3 (decode only) entry of the ICU .ucm file (for 808 and 872 after the documented 0x1A/0x1C/0x7F adjustment; for 51932 without the |3 pairs outside the EUC-JP code structure: trail bytes outside 0xA1-0xFE, or after 0x8E outside 0xA1-0xDF).",
+  "ICU data: unicode-org/icu-data commit 8d9eb3e27e79f59dd76e278e58d68b4668835027, Unicode License v3 (unicode-org/icu-data LICENSE)."
+ ],
+ "pages": {
+  "708": {
+   "file": "windows-708-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-708-2000.ucm",
+   "sourceSha256": "b4b5855c5c26a65351686e6758383f46946111b8e13a01ce1a723ca992108cf5",
+   "role": "source",
+   "entries": 256,
+   "digest": "1e2649ffebf582c8e91098437af9937b5d73be3092efb5174468723224d45f20"
+  },
+  "720": {
+   "file": "windows-720-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-720-2000.ucm",
+   "sourceSha256": "6750f3069cc228e7c3ad1850f974e041cd4efd2d3c9bea3ea32a4587dbd0e150",
+   "role": "source",
+   "entries": 256,
+   "digest": "d821752fe1ac8487a03dd53f7f66d8b95710845879158e3c80475b975067784a"
+  },
+  "808": {
+   "file": "ibm-808_P100-1999.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/ibm-808_P100-1999.ucm",
+   "sourceSha256": "ab01d48b85cf540e04b4ff57ff5fdc07d6a9956b869bdd2159243d0a4d706a55",
+   "role": "source",
+   "entries": 256,
+   "digest": "3695634df579c5676554b9ecf4919a489c78b1ff0ec9a5796ae6fdafc19691f3"
+  },
+  "858": {
+   "file": "windows-858-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-858-2000.ucm",
+   "sourceSha256": "fa6d98fba06cb6ef5eae6b78052b562e256c513bd224d64b5345085d3314db36",
+   "role": "source",
+   "entries": 256,
+   "digest": "e21736c3492c5ad0bd6add41a33dd47ccbb10cdfee1b186d719a385d6e2c57e7"
+  },
+  "870": {
+   "file": "windows-870-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-870-2000.ucm",
+   "sourceSha256": "38f96855ea177dbda3d09c22220124866d170cd424b008ecfa4b731d0a1aa0a4",
+   "role": "source",
+   "entries": 256,
+   "digest": "b3a7372b821c5f8417967775064486488cb1cd4a9af077bc6fbb10d9d0d825b2"
+  },
+  "872": {
+   "file": "ibm-872_P100-1999.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/ibm-872_P100-1999.ucm",
+   "sourceSha256": "33585ee50d4677bcb58ac2309b3b298230722f92797f9e39f1a0f3e5cde2d580",
+   "role": "source",
+   "entries": 256,
+   "digest": "e7d84c0d602bb721401cdce7017e0e8895097b512777066514d1bf7b39f8cb6c"
+  },
+  "932": {
+   "file": "windows-932-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-932-2000.ucm",
+   "sourceSha256": "b7621da11329ad22ed35bf0996568b714d5543597fb04de9f16b3b848898aeea",
+   "role": "preferred encodings",
+   "entries": 9800,
+   "digest": "6eb1b97271fe4a643e58c285d61ca8dc2689f3fee1c1f50f3f669da3c6423662"
+  },
+  "936": {
+   "file": "windows-936-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-936-2000.ucm",
+   "sourceSha256": "ebb4d4265bccadf30564c27cd0d9d1cc72595f0f4f258c6d0fe0970f7d85382a",
+   "role": "preferred encodings",
+   "entries": 24070,
+   "digest": "ea02c3820bff5a231e1b65e88132439ae144fce25505688576ef1cfca9a20744"
+  },
+  "949": {
+   "file": "windows-949-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-949-2000.ucm",
+   "sourceSha256": "3c4321e805b8756866cf3f11c53760f89af21a9eab52826142c425db87f26005",
+   "role": "preferred encodings",
+   "entries": 17366,
+   "digest": "3324a3d7d7edf8458d90a00c2d1ff3e62b68d0853aae6051637d368261fd05b8"
+  },
+  "950": {
+   "file": "windows-950-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-950-2000.ucm",
+   "sourceSha256": "cca26164c553d44d111a202fa424917b8385a6ea5ae397c400b138079d08981c",
+   "role": "preferred encodings",
+   "entries": 19850,
+   "digest": "88c945a1d82d3ce69bb648850823f5333096e20d5b9772d832d3e70427f81ed6"
+  },
+  "1010": {
+   "file": "ibm-1010_P100-1995.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/ibm-1010_P100-1995.ucm",
+   "sourceSha256": "8c616e82197c4f44c49e8a25de86df92e2ff0560d2ac209d8ce7ad814369e4c5",
+   "role": "source",
+   "entries": 128,
+   "digest": "7af2ea98edd19ea611ff9359de4c24a2b649740c314d0a60e8bff897977dde40"
+  },
+  "1047": {
+   "file": "windows-1047-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-1047-2000.ucm",
+   "sourceSha256": "0d57aa074fdbe9c8d06d44c650b86aadc344d981a2f91ab579528693bb86fb87",
+   "role": "source",
+   "entries": 256,
+   "digest": "acdaa3974f0acabae615446fae4c02c0f7d395d84b939b82fd07f66fa6c4300a"
+  },
+  "1132": {
+   "file": "ibm-1132_P100-1998.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/ibm-1132_P100-1998.ucm",
+   "sourceSha256": "126d5c959c6f952687c1db1d7733144e2cec9bf5b03f088e78ba6f768b0ae235",
+   "role": "source",
+   "entries": 230,
+   "digest": "9314d2ee8ed6e55cc1cb8dcee690d661e0abb3d7cc2daa86d4fbe381308c769d"
+  },
+  "1140": {
+   "file": "windows-1140-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-1140-2000.ucm",
+   "sourceSha256": "30c19e45fcf0b1fc58fd3303015651680638bfe531ae314e59705a9103465901",
+   "role": "source",
+   "entries": 256,
+   "digest": "43026ec8fc37ddcde0dc1d4a45bfbad4a024e1d9b0e590375d95efc47770ec90"
+  },
+  "1141": {
+   "file": "windows-1141-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-1141-2000.ucm",
+   "sourceSha256": "b6468a560aaaf088db05dd7df733dbdbf5a1181a87bc2f231a5b662d8abad15f",
+   "role": "source",
+   "entries": 256,
+   "digest": "c52b9e6614649983625788ea538f7f97c23025bd4ec81663f0e1ace1ae37e872"
+  },
+  "1142": {
+   "file": "windows-1142-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-1142-2000.ucm",
+   "sourceSha256": "f4b1512de72bd7d7b0d62d9ea270f225ae5f07aac70de5fc2c93e047e909fc3a",
+   "role": "source",
+   "entries": 256,
+   "digest": "73bb7c2a5919ede9759da1075b5d172439aa966ce9f57715640d4f239858a179"
+  },
+  "1143": {
+   "file": "windows-1143-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-1143-2000.ucm",
+   "sourceSha256": "722d9a728bbba6ae2a0e11fbd9feb1d655b38ed7fdade84571aa0f20b6bd87a9",
+   "role": "source",
+   "entries": 256,
+   "digest": "0429af28fac71acc71e1a03523fd264f1a1efc70140190d6b1b59d3ea3269bc3"
+  },
+  "1144": {
+   "file": "windows-1144-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-1144-2000.ucm",
+   "sourceSha256": "f6fa73dc35d29ee03648589275e8c825b09d6766592e543e76d939f713cc55ab",
+   "role": "source",
+   "entries": 256,
+   "digest": "939befd5ded294660a218248ce2c4a66607cccd8c2c249117a19fa5354e597bd"
+  },
+  "1145": {
+   "file": "windows-1145-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-1145-2000.ucm",
+   "sourceSha256": "46e4d6bd0a728432075daf35ad600695ddcb2825a9f3278a75aac7c06268453b",
+   "role": "source",
+   "entries": 256,
+   "digest": "5cc9024e618b61758671c187fb93eeaf3403796a182c537b47b09a89cd57f03e"
+  },
+  "1146": {
+   "file": "windows-1146-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-1146-2000.ucm",
+   "sourceSha256": "757725aa215ac2da26287c122e6d47ff064dc12f071dbaab1d8fe8c6e88acd27",
+   "role": "source",
+   "entries": 256,
+   "digest": "f102ca9748f4a023acd7e89f65a9d47411b8ac2d81c57e31134864aa48883f2b"
+  },
+  "1147": {
+   "file": "windows-1147-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-1147-2000.ucm",
+   "sourceSha256": "d200f9e4fa4f062c0d9fdea418dc0db22ebcc7a4941c7082db974ffa850b6ce0",
+   "role": "source",
+   "entries": 256,
+   "digest": "ec6758c890272c3e4cfa7124820e4eaae24b8d9407b62b0ee6932f9a85f8485f"
+  },
+  "1148": {
+   "file": "windows-1148-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-1148-2000.ucm",
+   "sourceSha256": "e913de2471579cf5f531ef68e69372f3b4f846fb7fe11a505d03d541f69dae22",
+   "role": "source",
+   "entries": 256,
+   "digest": "8c53cde1ff6be691f96b0191c0b7fb83708c247923ec5762d0cfcd34cdd7db7d"
+  },
+  "1149": {
+   "file": "windows-1149-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-1149-2000.ucm",
+   "sourceSha256": "2c2a8d1e0bae0a4b667425efa69eefb67b9e1d1700014f03eae51e52e89403a9",
+   "role": "source",
+   "entries": 256,
+   "digest": "578e8ae5ec919a67cd2203edea57b76b9349ffe219ace773204935fd07a743b0"
+  },
+  "1361": {
+   "file": "windows-1361-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-1361-2000.ucm",
+   "sourceSha256": "8aa6ba409ef870b4328aad7e48778c7c206f0c24afc459f27bc1967ff0ab1511",
+   "role": "source",
+   "entries": 17395,
+   "digest": "6d211584d2507f38f96116829a322990cefb47959364af9437ddb6b866390a58"
+  },
+  "10001": {
+   "file": "windows-10001-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-10001-2000.ucm",
+   "sourceSha256": "80d711bfc6823d003406f6f4954dbf3127a00211b9b2f089c2317650fcdcfe9c",
+   "role": "source",
+   "entries": 9879,
+   "digest": "cb9c7d841915286c7186c0482c7ccc3434ae5285646b4b62598f8adae9b4fc78"
+  },
+  "10002": {
+   "file": "windows-10002-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-10002-2000.ucm",
+   "sourceSha256": "589aaf4342c3b048732ad5aabaef75aa0bec9e87639ccae29af4b0559b56c26f",
+   "role": "source",
+   "entries": 19537,
+   "digest": "48ef53b46e7722ae24611d5c7e02da0b132344575f90f55a6f7fce28fdfc86a0"
+  },
+  "10003": {
+   "file": "windows-10003-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-10003-2000.ucm",
+   "sourceSha256": "b73ff3e6aa98d56772455b50d6c01cd016ee90dec9c41e3bc32124881535fc44",
+   "role": "source",
+   "entries": 8390,
+   "digest": "ee300bcb4429cb256ae9792b7fabd104a5013442f954b28da3b1212be1628113"
+  },
+  "10004": {
+   "file": "windows-10004-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-10004-2000.ucm",
+   "sourceSha256": "4a6bfed6d4fa86a7e6cebcdd6d7982ee6f244fcd3d92733bd8858b6927f01838",
+   "role": "source",
+   "entries": 256,
+   "digest": "6fd2a91865607eb2cc99e70cb46c8e55b44f389950fca37000825159343a59fc"
+  },
+  "10005": {
+   "file": "windows-10005-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-10005-2000.ucm",
+   "sourceSha256": "86308db4ae074e699895597b6891554edd48fc99c3ddda56d80f3cbb28823db8",
+   "role": "source",
+   "entries": 255,
+   "digest": "ad74d084f79b2e76b062488a08a8598be2501349611e27956736c168f8cfbccb"
+  },
+  "10008": {
+   "file": "windows-10008-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-10008-2000.ucm",
+   "sourceSha256": "9461f9bbc0791d278e3f8eb07dc62db10f28f4f6fb6059d9e22796a87ce2b3f6",
+   "role": "source",
+   "entries": 7614,
+   "digest": "282654c79729fba42a6c1b648836a141910176425d2d895162fd969c547af882"
+  },
+  "10017": {
+   "file": "windows-10017-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-10017-2000.ucm",
+   "sourceSha256": "eeb256149792a3549989fd278919bd8335c7b3f2e41915d8516f85dd64d2fbf3",
+   "role": "source",
+   "entries": 256,
+   "digest": "a5b209818058c11b223aedbb18033a66b14bdbd341fa2405521e27147db657b2"
+  },
+  "10021": {
+   "file": "windows-10021-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-10021-2000.ucm",
+   "sourceSha256": "bf9542a6491dc39fca7358a2c6fa491e8bbf2454e9cf4124717eebba28e76fe4",
+   "role": "source",
+   "entries": 227,
+   "digest": "8df05976022d8866e930119ccc9dde06ae2cc6c8d179a9e6a9e7a3199b198d2a"
+  },
+  "20000": {
+   "file": "windows-20000-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-20000-2000.ucm",
+   "sourceSha256": "96f32c475c5b01d22385c8861133437aaeca94eca12c38083ffc5ba2557837d6",
+   "role": "source",
+   "entries": 17472,
+   "digest": "b7a14073320d72e792cfedfcda04e05e644bbf750569eb310cfd576297d731be"
+  },
+  "20001": {
+   "file": "windows-20001-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-20001-2000.ucm",
+   "sourceSha256": "2ae05235e5992889705cc1cef9e3fb47ca3653836799ceff8b50b7924b9c0978",
+   "role": "source",
+   "entries": 19568,
+   "digest": "4c632ca3063c125c73fb430878625ac2638fd6b50c57f089fcc1cbe87bf4a40c"
+  },
+  "20002": {
+   "file": "windows-20002-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-20002-2000.ucm",
+   "sourceSha256": "00d5c80ac723d8ffba6864a1328ffa71e79dacfe2868313f5512b4e2724eb840",
+   "role": "source",
+   "entries": 14979,
+   "digest": "f3dcd0e66b6fe8638529efadab0ad9774002a8b5894ff2a000c74378e29245be"
+  },
+  "20003": {
+   "file": "windows-20003-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-20003-2000.ucm",
+   "sourceSha256": "9fc84bbb9b99db4d0323bb16be8c822b58b117f8c8b64e440f994484787a15d7",
+   "role": "source",
+   "entries": 18788,
+   "digest": "9f44b79c5daacf8f2c67679e85822d77e2deb3a1e1d7cf6c834cdb320816ee6e"
+  },
+  "20004": {
+   "file": "windows-20004-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-20004-2000.ucm",
+   "sourceSha256": "99a9e82a76fd393d70600354f010e2ec9279582c95e4278127469f2d6b6631c1",
+   "role": "source",
+   "entries": 13476,
+   "digest": "632cdf5bcf57325bb7e4ce1661c8a04dd56348b9c171c8aa3b772dd47dbfb435"
+  },
+  "20005": {
+   "file": "windows-20005-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-20005-2000.ucm",
+   "sourceSha256": "046b6210945dc084fdf81d75bc462ada0ce6196f5636904221d0c62b2e83ca7b",
+   "role": "source",
+   "entries": 18582,
+   "digest": "88571e03b51af285b68b352bbe946b1f0d31ed40c98e52a7a9b166e502640ed7"
+  },
+  "20105": {
+   "file": "windows-20105-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-20105-2000.ucm",
+   "sourceSha256": "f80381d349afe487ed69011f628865bda16935c17064e083488c1b5e1d4f6201",
+   "role": "source",
+   "entries": 128,
+   "digest": "3efa47319bbdfc1f555d071248faa49c9b32de6e02c76c2699c1042e46f1d90b"
+  },
+  "20106": {
+   "file": "windows-20106-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-20106-2000.ucm",
+   "sourceSha256": "ba42a25862ff7af88e3c5fc1bdea91c87847cd0a400f6a77918ad9d8c9b7ca44",
+   "role": "source",
+   "entries": 128,
+   "digest": "683a6a7e35fd803ed3ba046d9d91eaa0a70e670f0c4fca4750f9fb61a38b85cd"
+  },
+  "20107": {
+   "file": "windows-20107-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-20107-2000.ucm",
+   "sourceSha256": "1e48779db4fc33edb32b11434174353f35ec812eb1087c7edf3ea85da425b79e",
+   "role": "source",
+   "entries": 128,
+   "digest": "7cfe8a80411e7dc983f116ae2f4fbb58e1621f93f6a8d128ee077d8d08fc3ac7"
+  },
+  "20108": {
+   "file": "windows-20108-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-20108-2000.ucm",
+   "sourceSha256": "38ef13ed1859c5a72d55745a170dce8a064585b54c04a679c500e0ef3a9ae0c4",
+   "role": "source",
+   "entries": 128,
+   "digest": "c259014c74d5c3c49e9f6817d2244851883d3b6bcf22726b45d83d5aac76b23c"
+  },
+  "20261": {
+   "file": "windows-20261-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-20261-2000.ucm",
+   "sourceSha256": "26a2d1b3ea3a3b1b5f1071f8593bafc8f376dc015534b0c51513865d8ef0ab53",
+   "role": "source",
+   "entries": 494,
+   "digest": "6cdb6aae38290b9f4a2c16a32cf123943ad25db4b2a3a386e9ce203d925c7d1a"
+  },
+  "20269": {
+   "file": "windows-20269-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-20269-2000.ucm",
+   "sourceSha256": "76d5ca860913cb414204516da30a86c1963d45a246828f6656652ef679502901",
+   "role": "source",
+   "entries": 244,
+   "digest": "a37fba70829aff1c75611b12527391bc2400e73a6f9662b4d286e3cce72e56ea"
+  },
+  "20273": {
+   "file": "windows-20273-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-20273-2000.ucm",
+   "sourceSha256": "27919a81f412d0a832aac1d18fd1d910d7dffadd950a902485d9bdb1d07c9076",
+   "role": "source",
+   "entries": 256,
+   "digest": "861127103f9bfa422aacdc501cc40c7c1beae181ba97f692933cc6ab4ac98d5c"
+  },
+  "20277": {
+   "file": "windows-20277-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-20277-2000.ucm",
+   "sourceSha256": "1591754a0edeaf1efbfa72f5bc07e259b4de41d09be528cac79ca10fd9a9f676",
+   "role": "source",
+   "entries": 256,
+   "digest": "7562fcb5097c810aa243e44da74c66b96ea6cf2e6bb6a63cc294c24e3b95b07d"
+  },
+  "20278": {
+   "file": "windows-20278-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-20278-2000.ucm",
+   "sourceSha256": "3303c3cf25a3ac602dccfebae99b5eca1940f36a29fdbc440d3b218d927b4fb5",
+   "role": "source",
+   "entries": 256,
+   "digest": "19241d5be9e98104b03db78ca82ff1b15d7d2bfdebdff9bbadf9ff06c2436794"
+  },
+  "20280": {
+   "file": "windows-20280-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-20280-2000.ucm",
+   "sourceSha256": "67457482b4ebe0e0bbfcf9416c912fa76df7ce828ef3444baadfba4141c231f7",
+   "role": "source",
+   "entries": 256,
+   "digest": "e6aca934b685812a9f720c215680b94e0ab049f696bfe986d3ba29b604480aad"
+  },
+  "20284": {
+   "file": "windows-20284-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-20284-2000.ucm",
+   "sourceSha256": "5e756222b96d29ee1140c352a393424550618d0d66fd96233ca82a487f931966",
+   "role": "source",
+   "entries": 256,
+   "digest": "802bd0966e3be407ecd7498ab221f91de7ce66891720a40b78bef4242df130e1"
+  },
+  "20285": {
+   "file": "windows-20285-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-20285-2000.ucm",
+   "sourceSha256": "038e72ad169a4e54f33d9e8a71a373af043dc263453662e9dd4a7da356f1d5b8",
+   "role": "source",
+   "entries": 256,
+   "digest": "e922998bab1afa47ce9c9d38ebe4f7d386d8bebf4a9fa8f1df0fe584da0bcc37"
+  },
+  "20290": {
+   "file": "windows-20290-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-20290-2000.ucm",
+   "sourceSha256": "ad4d233c000b38b8b656be32e4bbb1bcb98d3b0eda99766f33de49747dbadd39",
+   "role": "source",
+   "entries": 228,
+   "digest": "638cd6b58ab82314a5f123e836bd9670eb71c0188cfe824e5ab57a342ee32764"
+  },
+  "20297": {
+   "file": "windows-20297-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-20297-2000.ucm",
+   "sourceSha256": "b5aab2df236d2e4bff3bca9018dd82bbbd4789e15fb0be7fff94cea0ab152276",
+   "role": "source",
+   "entries": 256,
+   "digest": "64d82e56e3b57087c6241610ba24a62d624b936435a395b078aad9e6aacf3a79"
+  },
+  "20420": {
+   "file": "windows-20420-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-20420-2000.ucm",
+   "sourceSha256": "1f0f434a79e8f6f564501d3b0e2120893b11b08f057e2e09e1d92c0d372c0a66",
+   "role": "source",
+   "entries": 248,
+   "digest": "4785b75e719cb70bc992d54f401b5f662e03ed406006580fe18084a7aa38f198"
+  },
+  "20423": {
+   "file": "windows-20423-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-20423-2000.ucm",
+   "sourceSha256": "261d0e70f72b9b4d2e13355d92b7b7c7474c6d2868a2674ec3932a8b539328a0",
+   "role": "source",
+   "entries": 249,
+   "digest": "a1a58407bd22c93be4bb7e97536fc81da9bbe946f9f95dec48b60557a46ffac3"
+  },
+  "20424": {
+   "file": "windows-20424-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-20424-2000.ucm",
+   "sourceSha256": "5b24aea189d06c44e4dce7f99dde4612c5c3001b88ef453951c9b0e220a63a20",
+   "role": "source",
+   "entries": 218,
+   "digest": "189371adadb16454ac942a37595724adfbe3fd132577b64957193bf64209530c"
+  },
+  "20833": {
+   "file": "windows-20833-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-20833-2000.ucm",
+   "sourceSha256": "3effe4d685974d0e213c9281342d92166fd5ac8a69773cb4be0af4105c4ac797",
+   "role": "source",
+   "entries": 217,
+   "digest": "817e0fe0508379a3ee74fa82f0c6a808c7715b98e91d8875a237d9ec2d699c35"
+  },
+  "20838": {
+   "file": "windows-20838-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-20838-2000.ucm",
+   "sourceSha256": "0f7d21a05d4aa902b066ead8da689d160d3d2ad6d8ed069db3a872aa0b1caa5b",
+   "role": "source",
+   "entries": 251,
+   "digest": "6ea2afd803aa11e06d56538bdf1eb5a17ea9c649e4131d31948c4cfa00e51563"
+  },
+  "20871": {
+   "file": "windows-20871-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-20871-2000.ucm",
+   "sourceSha256": "206d9812d53cf307448e043ad41aaf6510e987db5f0c95598ccae879ac876743",
+   "role": "source",
+   "entries": 256,
+   "digest": "91bb685e704f72c6dc3d5f09594314d43503e2be0aad1f9578569f6f7498d156"
+  },
+  "20880": {
+   "file": "windows-20880-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-20880-2000.ucm",
+   "sourceSha256": "69abaeddc93e9a10666921b2f099c8b0567ff38b837df2f5dc37852841d9f142",
+   "role": "source",
+   "entries": 256,
+   "digest": "32252063b33c02eb1c5b7f8c79ffda1fbe9f839940cf9c3035b64f3bf9901584"
+  },
+  "20905": {
+   "file": "windows-20905-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-20905-2000.ucm",
+   "sourceSha256": "30bd3c95be0214fd938061ebaf61ad4f65d348634d247d880de6f839ae76add6",
+   "role": "source",
+   "entries": 249,
+   "digest": "1a70c74963ae3746efa42ee93b50284f05c6390dcbaca73648670b0d76d7d58d"
+  },
+  "20924": {
+   "file": "windows-20924-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-20924-2000.ucm",
+   "sourceSha256": "75c4c0d16633b517e52df9af18f98af315d6443925a1081140071a9d732eafcd",
+   "role": "source",
+   "entries": 255,
+   "digest": "e25138bc10cee36fa40967f3587299e7ef3aa771abe0aad318a2d4493a797a9d"
+  },
+  "20932": {
+   "file": "windows-20932-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-20932-2000.ucm",
+   "sourceSha256": "571a1e682fc9bde8aff7c1e8592dd6406988db253d1f4e91389996aa1a6324fb",
+   "role": "source",
+   "entries": 15181,
+   "digest": "91a1162bf16008f7b132c84ba88b05cf966b06ec7f55bd2f1333c2410b3d6820"
+  },
+  "20936": {
+   "file": "windows-20936-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-20936-2000.ucm",
+   "sourceSha256": "26935ffb7cbad2a047d1c6c874ec5ab5498ad2fe7b0b83b7e039ee75f4a070f3",
+   "role": "source",
+   "entries": 7614,
+   "digest": "282654c79729fba42a6c1b648836a141910176425d2d895162fd969c547af882"
+  },
+  "20949": {
+   "file": "windows-20949-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-20949-2000.ucm",
+   "sourceSha256": "2cb317f1132a13cacc2bf867d43e6d143eb7b97df518d131bfccf9e7e763cd25",
+   "role": "source",
+   "entries": 8392,
+   "digest": "bf425213ae184fcc873c35b7eaf7828e3b10759f1cda3381686c4906e4c875bc"
+  },
+  "21025": {
+   "file": "windows-21025-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-21025-2000.ucm",
+   "sourceSha256": "587e004ce1fb89736acba4f7fa9c1503f5963a2f27af1f2318012085c3334a45",
+   "role": "source",
+   "entries": 256,
+   "digest": "9547081a561f554f8cbb945b0e5ac1de7ec15fdc48b0920110c520d04dcd309b"
+  },
+  "21027": {
+   "file": "windows-21027-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-21027-2000.ucm",
+   "sourceSha256": "d496db9085b3789e27c11ad9cc4a4dc3f7b07f3390431ab12b19843623048a92",
+   "role": "source",
+   "entries": 245,
+   "digest": "bf5986b23a2ff1a23fb789a18eff32369d28da94be7b3437ba90556fc1842e3d"
+  },
+  "51932": {
+   "file": "windows-51932-2006.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-51932-2006.ucm",
+   "sourceSha256": "1f7c9edec1dfd4464d385d9e8cadda5643454cfd767f35387463960fd4235181",
+   "role": "source",
+   "entries": 7530,
+   "digest": "dce14ce7ffaeff5169495107916ec28f71f810079f98f0871779a6ee0422852d"
+  },
+  "51936": {
+   "file": "windows-51936-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-51936-2000.ucm",
+   "sourceSha256": "debeeb51703aef79f3a093b214f02765e82e9b3d34216871a32f6dcf7c95a622",
+   "role": "source",
+   "entries": 24070,
+   "digest": "ea02c3820bff5a231e1b65e88132439ae144fce25505688576ef1cfca9a20744"
+  },
+  "51949": {
+   "file": "windows-51949-2000.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-51949-2000.ucm",
+   "sourceSha256": "f669c43a61660b112027e198406c4faffdb93c8b2c9ab20f4842944b40601f0d",
+   "role": "source",
+   "entries": 8544,
+   "digest": "63b7d532d6a2ec0529cef6a460a45531c0751be545b5829e40d3d736888e9d6a"
+  }
+ }
+}

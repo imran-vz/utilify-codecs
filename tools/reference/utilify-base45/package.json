@@ -1,0 +1,9 @@
+{
+  "name": "utilify-base45-reference",
+  "private": true,
+  "description": "Black-box oracle for utilify-base45 differential fixtures. Never shipped.",
+  "type": "module",
+  "dependencies": {
+    "base45": "2.0.1"
+  }
+}

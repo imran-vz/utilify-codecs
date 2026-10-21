@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 98e91f3110799de7efc691122a8f515ba60fe3ef401a151ff311bd8bc8d6cb8d # shrinks to t = Seq([Utf8("\u{1b}")])
+cc bb371aa16eb23f2e7096dcf4bdbed6af3e45323c3fd924e6fd43108ef91f1c76 # shrinks to t = Seq([Utf8("\u{8e}")])
+cc a894d30ed7a57fadb23f6de17dd03a855841b616279c087e3aee76a8d56307e5 # shrinks to t = Seq([Tagged { class: 1, number: 0, bytes: [0, 0, 16, 0, 1] }]), flips = [(Index(5030930201920786805), 133)]

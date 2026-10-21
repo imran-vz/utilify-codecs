@@ -1,0 +1,11 @@
+[package]
+name = "utilify-alloc-counter"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT OR Apache-2.0"
+publish = false
+description = "Test-only counting global allocator for utilify-codecs crates (not published)."
+
+# Deliberately does not inherit the workspace lints: a global allocator needs
+# `unsafe`, which the published crates forbid. Use only as a dev-dependency.

@@ -1,0 +1,11 @@
+{
+  "name": "utilify-base58-reference",
+  "private": true,
+  "description": "Black-box reference implementations for utilify-base58 differential fixtures. Never shipped.",
+  "type": "module",
+  "dependencies": {
+    "base-x": "5.0.1",
+    "bs58": "6.0.0",
+    "bs58check": "4.0.0"
+  }
+}

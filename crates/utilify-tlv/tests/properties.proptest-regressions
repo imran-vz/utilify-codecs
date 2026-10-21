@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 8426bd9341d7dd1cb6cefd32b85fb1f1de43dd7e7f7490b24bac7c159002c867 # shrinks to objs = [Cons(Tag(FF8100), [])], pads = [0, 0, 0, 0]

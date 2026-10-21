@@ -1,0 +1,52 @@
+[package]
+name = "utilify-js-json"
+description = "JSON with exact JavaScript semantics: UTF-16 strings with lone surrogates, JSON.stringify output, ECMAScript key order, JSON.parse-compatible errors; strict RFC 8259 parsing"
+keywords = ["json", "javascript", "ecmascript", "stringify", "utf-16"]
+categories = ["encoding", "parser-implementations", "no-std::no-alloc"]
+readme = "README.md"
+documentation = "https://docs.rs/utilify-js-json"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+include = ["/src/**", "/examples/**", "/Cargo.toml", "/README.md", "/CHANGELOG.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
+
+[features]
+default = ["std"]
+# `std::io` integration (`stringify_to_writer`, `From<Error> for io::Error`) and a
+# randomly seeded hash index for large objects.
+std = ["alloc", "serde?/std", "serde_json?/std"]
+# The whole crate without `std` (`no_std` + `alloc`).
+alloc = []
+# `serde::Serialize` / `serde::Deserialize` for `Value`, `JsString`, `Array` and `Object`.
+serde = ["alloc", "dep:serde", "serde/alloc"]
+# `From` conversions between `Value` and `serde_json::Value`.
+serde_json = ["alloc", "dep:serde_json", "serde_json/alloc"]
+
+[dependencies]
+ryu-js = { version = "1.0.3", default-features = false }
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+
+[dev-dependencies]
+num-bigint = { version = "0.5.1", default-features = false, features = ["std"] }
+proptest = { workspace = true }
+serde_json = { workspace = true, features = ["std", "float_roundtrip"] }
+utilify-alloc-counter = { workspace = true }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true
+
+[[example]]
+name = "serde_json"
+required-features = ["serde_json"]
+
+[[example]]
+name = "stringify"
+required-features = ["std"]

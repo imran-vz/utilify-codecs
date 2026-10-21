@@ -1,0 +1,62 @@
+[package]
+name = "utilify-amf-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+utilify-amf = { path = "..", features = ["serde", "serde_json", "utilify-js-json", "tokio", "tokio-util"] }
+tokio = { version = "1", default-features = false }
+serde = "1"
+serde_json = "1"
+tokio-util = { version = "0.7", features = ["codec"] }
+bytes = "1"
+utilify-js-json = { path = "../../utilify-js-json" }
+
+[workspace]
+
+[[bin]]
+name = "amf0"
+path = "fuzz_targets/amf0.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "amf3"
+path = "fuzz_targets/amf3.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "json_encode"
+path = "fuzz_targets/json_encode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "stream"
+path = "fuzz_targets/stream.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "serde"
+path = "fuzz_targets/serde.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "packet"
+path = "fuzz_targets/packet.rs"
+test = false
+doc = false
+bench = false

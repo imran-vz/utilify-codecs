@@ -1,0 +1,9 @@
+{
+  "name": "utilify-msgpack-reference",
+  "private": true,
+  "description": "Black-box reference implementation (@msgpack/msgpack, the msgpack organisation's JavaScript implementation) used only to generate test fixtures for utilify-msgpack. Never shipped.",
+  "type": "module",
+  "dependencies": {
+    "@msgpack/msgpack": "3.1.3"
+  }
+}

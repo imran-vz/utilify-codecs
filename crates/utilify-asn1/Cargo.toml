@@ -1,0 +1,158 @@
+[package]
+name = "utilify-asn1"
+description = "ASN.1 BER, CER and DER (ITU-T X.690): validating readers, streaming and async decoding, an encoder, typed universal values, serde and a text dump"
+keywords = ["asn1", "der", "ber", "x690", "serde"]
+categories = ["encoding", "parser-implementations", "cryptography", "no-std"]
+readme = "README.md"
+documentation = "https://docs.rs/utilify-asn1"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+include = [
+    "/src/**",
+    "/examples/**",
+    "/Cargo.toml",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/DESIGN.md",
+    "/LICENSE-MIT",
+    "/LICENSE-APACHE",
+]
+
+[features]
+default = ["std"]
+std = ["alloc", "serde?/std"]
+alloc = ["serde?/alloc"]
+serde = ["alloc", "dep:serde"]
+tokio = ["std", "dep:tokio"]
+futures-io = ["std", "dep:futures-io"]
+tokio-util = ["std", "bytes", "dep:tokio-util"]
+bytes = ["alloc", "dep:bytes"]
+
+[dependencies]
+serde = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true, features = ["io-util"] }
+tokio-util = { workspace = true, optional = true, features = ["codec"] }
+futures-io = { workspace = true, optional = true, features = ["std"] }
+bytes = { workspace = true, optional = true }
+
+[dev-dependencies]
+bincode = "1.3"
+serde_json = { workspace = true, features = ["std"] }
+utilify-alloc-counter = { workspace = true }
+proptest = { workspace = true }
+serde = { workspace = true, features = ["derive", "std"] }
+tokio = { workspace = true, features = ["io-util", "rt", "macros"] }
+tokio-util = { workspace = true, features = ["codec"] }
+futures-util = { workspace = true, features = ["io", "std"] }
+bytes = { workspace = true, features = ["std"] }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[[example]]
+name = "serde_certificate"
+required-features = ["serde"]
+
+[[example]]
+name = "async_tokio"
+required-features = ["tokio"]
+
+[[example]]
+name = "codec"
+required-features = ["tokio-util"]
+
+[[example]]
+name = "dump"
+required-features = ["std"]
+
+[[example]]
+name = "stream"
+required-features = ["std"]
+
+[[example]]
+name = "encode"
+required-features = ["alloc"]
+
+[[test]]
+name = "serde"
+required-features = ["serde", "std"]
+
+[[test]]
+name = "review_r11"
+required-features = ["serde", "tokio-util"]
+
+[[test]]
+name = "review_r10"
+required-features = ["std"]
+
+[[test]]
+name = "review_r9"
+required-features = ["serde"]
+
+[[test]]
+name = "review_r8"
+required-features = ["serde"]
+
+[[test]]
+name = "review_r7"
+required-features = ["serde"]
+
+[[test]]
+name = "review_r6"
+required-features = ["serde", "tokio"]
+
+[[test]]
+name = "review_r5"
+required-features = ["serde", "tokio", "futures-io"]
+
+[[test]]
+name = "review_r4"
+required-features = ["serde", "tokio", "futures-io"]
+
+[[test]]
+name = "review_r3"
+required-features = ["serde"]
+
+[[test]]
+name = "review_r2"
+required-features = ["serde", "tokio", "futures-io", "tokio-util"]
+
+[[test]]
+name = "review_r1"
+required-features = ["serde", "tokio", "futures-io", "tokio-util"]
+
+[[test]]
+name = "deep_nesting"
+required-features = ["std"]
+
+[[test]]
+name = "encode"
+required-features = ["std"]
+
+[[test]]
+name = "openssl_material"
+required-features = ["std"]
+
+[[test]]
+name = "props"
+required-features = ["std"]
+
+[[test]]
+name = "spec_vectors"
+required-features = ["std"]
+
+[[test]]
+name = "stream"
+required-features = ["std"]
+
+[[test]]
+name = "wycheproof"
+required-features = ["std"]
+
+[lints]
+workspace = true

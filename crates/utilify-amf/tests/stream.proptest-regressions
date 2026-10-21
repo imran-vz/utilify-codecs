@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc c6a3ded5888c1a1a897be1d514d8f847cf7476a32743fbf49cba89e7b6b5c951 # shrinks to v = StrictArray(StrictArray { values: [StrictArray(StrictArray { values: [] }), AvmPlus(Array(Array { associative: [], dense: [VectorDouble(Vector { fixed: false, items: [0.0, 0.0] }), Object(Object { traits: Traits { class_name: "", sealed_names: [], dynamic: true, externalizable: false }, sealed: [], dynamic: [("aaa", Date(0.0))], external: None })] })), EcmaArray(EcmaArray { count: 0, properties: [] })] }), chunk = 1, cut = 7405530435672789265
+cc 59c1512e030c6a4e0cd7883953903f621129e36905cb6a9edf7bf3e78b15e605 # shrinks to v = Array(Array { associative: [("k", Object(Object { traits: Traits { class_name: "Point", sealed_names: [], dynamic: true, externalizable: false }, sealed: [], dynamic: [("k", Undefined), ("é😀\0", VectorDouble(Vector { fixed: false, items: [0.0, 0.0] }))], external: None }))], dense: [Object(Object { traits: Traits { class_name: "flex.messaging.io.ArrayCollection", sealed_names: [], dynamic: false, externalizable: true }, sealed: [], dynamic: [], external: Some([Value(Undefined)]) }), Xml("aaa")] }), chunk = 1, cut = 4870376171875619105

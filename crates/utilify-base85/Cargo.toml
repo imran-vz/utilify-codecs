@@ -1,0 +1,67 @@
+[package]
+name = "utilify-base85"
+description = "Base85 family: Adobe Ascii85, btoa, ZeroMQ Z85, RFC 1924 and custom alphabets; strict, no_std, streaming, async and serde"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+documentation = "https://docs.rs/utilify-base85"
+keywords = ["base85", "ascii85", "z85", "encoding", "rfc1924"]
+categories = ["encoding", "no-std", "parser-implementations"]
+include = [
+    "/src/**",
+    "/examples/**",
+    "/Cargo.toml",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/LICENSE-MIT",
+    "/LICENSE-APACHE",
+]
+
+[features]
+default = ["std"]
+## `std::io` adapters and `From<Error> for std::io::Error`.
+std = ["alloc"]
+## `String` / `Vec` APIs on `no_std`.
+alloc = []
+## `serde` helper modules for `#[serde(with = "…")]`.
+serde = ["alloc", "dep:serde", "serde/alloc"]
+## Async adapters over `tokio::io`.
+tokio = ["std", "dep:tokio"]
+## Async adapters over `futures_io`.
+futures-io = ["std", "dep:futures-io"]
+
+[dependencies]
+serde = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
+futures-io = { workspace = true, optional = true, features = ["std"] }
+
+[dev-dependencies]
+proptest.workspace = true
+utilify-alloc-counter = { workspace = true }
+serde = { workspace = true, features = ["derive", "std"] }
+serde_json = { workspace = true, features = ["std"] }
+tokio = { workspace = true, features = ["rt", "macros", "io-util"] }
+futures-util = { workspace = true, features = ["io", "std"] }
+
+[[example]]
+name = "streaming"
+required-features = ["std"]
+
+[[example]]
+name = "serde"
+required-features = ["serde"]
+
+[[example]]
+name = "tokio"
+required-features = ["tokio"]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true

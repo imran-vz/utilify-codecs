@@ -1,0 +1,10 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 496c6b8e461fa58d2f9e47dae05da103073438806c3e6e80d249f7af3d0078a6 # shrinks to text = "໐/", n = 65000
+cc 5ed3e3e7411bede6fa15af7f93cd2deeeda0750b189a67e73f39609e798acc50 # shrinks to cp = CodePage(65000 "UTF-7"), bytes = [0, 47]
+cc be95dd32408f9c104cd948b1716c175d6aa96263f9bebd2018f53b77fbd6a12a # shrinks to cp = CodePage(50220 "ISO 2022 JIS Japanese with no halfwidth Katakana"), r = '日', text = "\u{1b}😀"
+cc a6762f0ed9028b2e1a307953009ec4a95ec58e02451d72d86018002d441c6123 # shrinks to n = 57002, r = '?', text = "\u{acd}\u{200c}"

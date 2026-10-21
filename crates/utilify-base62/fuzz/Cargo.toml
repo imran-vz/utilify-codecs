@@ -1,0 +1,58 @@
+[package]
+name = "utilify-base62-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+utilify-base62 = { path = "..", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[workspace]
+
+[[bin]]
+name = "decode"
+path = "fuzz_targets/decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "round_trip"
+path = "fuzz_targets/round_trip.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "alphabet"
+path = "fuzz_targets/alphabet.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "integer"
+path = "fuzz_targets/integer.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "serde"
+path = "fuzz_targets/serde.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "io"
+path = "fuzz_targets/io.rs"
+test = false
+doc = false
+bench = false

@@ -1,0 +1,58 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/utilify-js-json",
+    "crates/utilify-base45",
+    "crates/utilify-base58",
+    "crates/utilify-base62",
+    "crates/utilify-base85",
+    "crates/utilify-base92",
+    "crates/utilify-quoted-printable",
+    "crates/utilify-rfc2047",
+    "crates/utilify-codepages",
+    "crates/utilify-html-entities",
+    "crates/utilify-cbor",
+    "crates/utilify-msgpack",
+    "crates/utilify-avro",
+    "crates/utilify-amf",
+    "crates/utilify-asn1",
+    "crates/utilify-rison",
+    "crates/utilify-cobs",
+    "crates/utilify-tlv",
+    "crates/utilify-csv",
+    "crates/utilify-yaml-emit",
+    "crates/utilify-hexdump",
+    "support/alloc-counter",
+]
+
+# Shared ecosystem dependencies. Crates opt in with `x = { workspace = true, optional = true }`
+# and enable features locally. Only the integrator edits this table.
+[workspace.dependencies]
+serde = { version = "1.0.229", default-features = false }
+serde_json = { version = "1.0.154", default-features = false }
+serde_bytes = { version = "0.11.19", default-features = false }
+tokio = { version = "1.54.0", default-features = false }
+tokio-util = { version = "0.7.20", default-features = false }
+futures-io = { version = "0.3.34", default-features = false }
+futures-util = { version = "0.3.34", default-features = false }
+bytes = { version = "1.12.1", default-features = false }
+# dev-dependencies
+tokio-test = "0.4.6"
+proptest = "1"
+utilify-alloc-counter = { path = "support/alloc-counter" }
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT OR Apache-2.0"
+authors = ["Imran"]
+repository = "https://github.com/imran-vz/utilify-codecs"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+panic = "warn"
