@@ -13,13 +13,13 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
 
-use crate::error::{Error, ErrorKind, Result};
-use crate::event::{Collection, CollectionStyle, Event, ScalarValue, Tag};
+use crate::error::{Error, ErrorKind, Result, StyleRefusal};
+use crate::event::{Collection, CollectionStyle, Event, ScalarStyle, ScalarValue, StyleMode, Tag};
 use crate::number;
 use crate::options::{LoneSurrogates, MAX_INDENT, Options, Schema};
 use crate::scalar::{
-    Place, Profile, ProfileBuilder, RenderJob, is_flow_indicator, is_ns_char, push_indent,
-    render_inline, resolve_style,
+    Place, Profile, ProfileBuilder, RenderJob, Style, chomping_keep, choose_style,
+    is_flow_indicator, is_ns_char, push_indent, render_inline, request_style, resolve_style,
 };
 
 /// Implicit keys span at most 1024 Unicode characters (§7.4.2 rule [154]
@@ -588,15 +588,18 @@ fn key_canon(
         Some("!") => core("str"),
         Some(t) => t.into(),
         // An untagged plain scalar written by the emitter (`null`, `true`,
-        // `12`, `0.5`, `.inf`): its core schema type.
+        // `12`, `0.5`, `.inf`) or a trusted plain string: its core schema
+        // type.
         None => core(if canon_null(text).is_some() {
             "null"
         } else if canon_bool(text).is_some() {
             "bool"
         } else if canon_int(text).is_some() {
             "int"
-        } else {
+        } else if canon_float(text).is_some() {
             "float"
+        } else {
+            "str"
         }),
     };
     let raw = || format!("r{text}");
@@ -834,6 +837,11 @@ impl<W: std::io::Write> Emitter<crate::IoWriter<W>> {
     }
 }
 
+/// A refused style request ([`StyleMode::Require`] / [`StyleMode::Trusted`]).
+fn style_error(requested: ScalarStyle, reason: StyleRefusal) -> Error {
+    Error::new(ErrorKind::StyleNotAllowed { requested, reason })
+}
+
 fn unexpected(what: &str) -> Error {
     Error::with_message(ErrorKind::UnexpectedEvent, what)
 }
@@ -1032,6 +1040,12 @@ impl<W: fmt::Write> Emitter<W> {
                     _ => 0,
                 };
                 self.check_event_len(text_len, s.anchor, s.tag)?;
+                // Quotes or a block style would make the value a string.
+                if s.style_mode != StyleMode::Prefer
+                    && !matches!(s.style, ScalarStyle::Any | ScalarStyle::Plain)
+                {
+                    return Err(style_error(s.style, StyleRefusal::NotAString));
+                }
                 let pos = self.node_slot()?;
                 self.check_rendered(props_len(s.anchor, s.tag))?;
                 let props = render_props(s.anchor, s.tag, self.opts.schema)?;
@@ -1351,14 +1365,54 @@ impl<W: fmt::Write> Emitter<W> {
         self.check_rendered(props_len(s.anchor, s.tag))?;
         let props = render_props(s.anchor, s.tag, self.opts.schema)?;
         let (place, content_col) = self.string_place(pos)?;
-        let style = resolve_style(&profile, place, s.style, &self.opts);
+        let strict = s.style_mode != StyleMode::Prefer;
+        let style = if strict {
+            // Untagged (or `!`, which YAML 1.1 loaders still resolve)
+            // plain text is checked against the schema unless trusted; any
+            // other tag decides the type itself.
+            let check_schema = s.style_mode == StyleMode::Require
+                && matches!(s.tag, None | Some(Tag::NonSpecific));
+            match request_style(&profile, place, s.style, check_schema, &self.opts) {
+                Ok(Some(style)) => style,
+                Ok(None) => choose_style(&profile, place, &self.opts),
+                Err(reason) => return Err(style_error(s.style, reason)),
+            }
+        } else {
+            resolve_style(&profile, place, s.style, &self.opts)
+        };
+        let keep_one = if matches!(style, Style::Literal | Style::Folded) {
+            match chomping_keep(&profile, s.chomping) {
+                Some(keep) => keep,
+                None if strict => return Err(style_error(s.style, StyleRefusal::Chomping)),
+                None => false,
+            }
+        } else {
+            false
+        };
+        // A trusted plain string reads back as whatever its text resolves
+        // to, so as a key it compares by that value.
+        let resolved_plain =
+            style == Style::Plain && s.tag.is_none() && s.style_mode == StyleMode::Trusted;
         let limit = self.opts.max_rendered_len;
         let too_large = || Error::new(ErrorKind::RenderedTooLarge { limit });
         let is_key = matches!(pos, Pos::BlockKey { .. } | Pos::FlowKey);
         let canon = match (is_key, digest) {
             (false, _) => None,
+            // Possibly a typed key too long to canonicalise.
+            (true, _)
+                if resolved_plain
+                    && chars.len() > LONG_KEY
+                    && self.opts.unique_keys
+                    && profile.ambiguous(&Options::YAML_1_2) =>
+            {
+                return Err(key_too_large(crate::error::KeyMeasure::Characters));
+            }
             (true, Some(d)) if chars.len() > LONG_KEY => {
                 self.long_key_canonical(s, chars.len(), sha2::Digest::finalize(d).into(), lone)?
+            }
+            (true, _) if resolved_plain && chars.len() <= LONG_KEY => {
+                let text: String = chars.iter().filter_map(|&c| char::from_u32(c)).collect();
+                self.key_canonical(s, Some(&text))?
             }
             (true, _) => self.key_canonical(s, None)?,
         };
@@ -1406,7 +1460,7 @@ impl<W: fmt::Write> Emitter<W> {
         if sep == 1 {
             self.buf.push(' ');
         }
-        let render = RenderJob::new(
+        let mut render = RenderJob::new(
             chars,
             &profile,
             style,
@@ -1415,6 +1469,9 @@ impl<W: fmt::Write> Emitter<W> {
             &self.opts,
             budget,
         );
+        if keep_one {
+            render = render.keep_chomping();
+        }
         self.job = Some(Box::new(Job {
             render,
             pos,

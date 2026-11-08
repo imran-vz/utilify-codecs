@@ -41,6 +41,8 @@ mod stream;
 #[cfg(any(feature = "tokio", feature = "futures-io"))]
 mod trash;
 #[cfg(feature = "alloc")]
+pub mod wire;
+#[cfg(feature = "alloc")]
 mod write;
 
 #[cfg(feature = "alloc")]

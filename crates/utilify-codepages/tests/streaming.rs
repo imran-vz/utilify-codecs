@@ -69,6 +69,7 @@ fn samples(cp: CodePage) -> Vec<Vec<u8>> {
         .collect();
     v.push(b"\x1b$B$\"\x1b(B\x1b(I1\x1b$)C\x0eGQ\x0f\x1b$)A\x0eVP\x0f~{VP~}~~".to_vec());
     v.push(b"\xEF\xBB\xBF\xFF\xFE\x00\x00\xFE\xFF\x81\x30\x81\x30\x8F\xA1\xA1\x8E\xB1".to_vec());
+    v.push(b"+2D0-+3gA- +JjrYPQ-+3gAmOg- +2D0-x+3gA- +2D0-+-+2D0-+!+2D0-".to_vec());
     v.push(b"+AOl- +2D0- +2D3eAA- \xE0\x80 \xF0\x9F\x98 \xEF\xA0\x41\xEF\x42\xF0\xA1".to_vec());
     v.push((0u8..=255).collect());
     v

@@ -380,3 +380,54 @@ fn futures_io_emitter_matches_sync() {
         sync_output(&evs, Options::YAML_1_2)
     );
 }
+
+/// Exact styles and chomping requests behave the same through the async
+/// emitter (output and errors), including long strings written in steps.
+#[cfg(feature = "tokio")]
+#[test]
+fn exact_styles_match_the_sync_emitter() {
+    use utilify_yaml_emit::{Chomping, ErrorKind, ScalarStyle, StyleMode, StyleRefusal};
+    let long = "  lead\n".to_string() + &"word ".repeat(10_000) + "\n";
+    let exact = |t, s| Scalar::str(t).style(s).style_mode(StyleMode::Require);
+    let evs = vec![
+        Event::MappingStart(Collection::new()),
+        exact("k", ScalarStyle::DoubleQuoted).into(),
+        exact(&long, ScalarStyle::Folded)
+            .chomping(Chomping::Keep)
+            .into(),
+        Scalar::str("n")
+            .style(ScalarStyle::Plain)
+            .style_mode(StyleMode::Trusted)
+            .into(),
+        Scalar::str("1.e+21")
+            .style(ScalarStyle::Plain)
+            .style_mode(StyleMode::Trusted)
+            .into(),
+        Event::MappingEnd,
+    ];
+    let want = sync_output(&evs, Options::YAML_1_2);
+    tokio_test::block_on(async {
+        let mut out = Vec::new();
+        let mut e = utilify_yaml_emit::tokio::Emitter::new(&mut out);
+        for ev in &evs {
+            e.emit(*ev).await.unwrap();
+        }
+        e.finish().await.unwrap();
+        drop(e);
+        assert_eq!(String::from_utf8(out).unwrap(), want);
+
+        let mut out = Vec::new();
+        let mut e = utilify_yaml_emit::tokio::Emitter::new(&mut out);
+        let err = e
+            .emit(exact(" lead\n", ScalarStyle::Literal))
+            .await
+            .unwrap_err();
+        assert_eq!(
+            err.kind(),
+            &ErrorKind::StyleNotAllowed {
+                requested: ScalarStyle::Literal,
+                reason: StyleRefusal::RootIndentationIndicator
+            }
+        );
+    });
+}

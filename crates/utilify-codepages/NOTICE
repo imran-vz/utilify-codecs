@@ -63,7 +63,7 @@ copies of or digests over the same data.
 
 -------------------------------------------------------------------------------
 2. ICU charset mapping data (icu-data), charset/data/ucm/windows-*.ucm and
-   ibm-{808,872,1010,1132}*.ucm, commit 8d9eb3e27e79f59dd76e278e58d68b4668835027
+   ibm-{808,872,895,1010,1132,1133}*.ucm, commit 8d9eb3e27e79f59dd76e278e58d68b4668835027
    https://github.com/unicode-org/icu-data
    Copyright © 2016-2024 Unicode, Inc.; portions Copyright (C) 1995-2016
    International Business Machines Corporation and others.

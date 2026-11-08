@@ -30,6 +30,7 @@ pub mod serde;
 #[cfg(feature = "tokio")]
 #[cfg_attr(docsrs, doc(cfg(feature = "tokio")))]
 pub mod tokio;
+mod unicode;
 
 pub use alphabet::Alphabet;
 pub use display::Base85Display;
@@ -38,6 +39,7 @@ pub use error::{Error, ErrorKind, Result};
 #[cfg_attr(docsrs, doc(cfg(feature = "std")))]
 pub use io::{DecoderReader, EncoderWriter};
 pub use options::{Delimiters, Options};
+pub use unicode::{UnicodeAlphabet, UnicodeDisplay, UnicodeOptions};
 
 /// Encodes `data` with [`Options::ASCII85`], the PLRM 3rd ed. §3.13.3
 /// filter form: ends with the `~>` EOD marker, newline at least every 80

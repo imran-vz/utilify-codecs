@@ -3,9 +3,11 @@
 //! The event model follows the YAML 1.2.2 serialization tree (§3.2.2):
 //! documents hold one root node; nodes are scalars, sequences, mappings or
 //! aliases; nodes may carry an anchor (§6.9.2) and a tag (§6.8.1).
-//! Presentation details are requests ([`ScalarStyle`], [`CollectionStyle`])
-//! that the emitter honours whenever doing so cannot change what is read
-//! back.
+//! Presentation details are requests ([`ScalarStyle`], [`Chomping`],
+//! [`CollectionStyle`]) that the emitter honours whenever doing so cannot
+//! change what is read back; with [`StyleMode::Require`] or
+//! [`StyleMode::Trusted`] a scalar request that cannot be honoured is an
+//! error instead.
 
 /// One step of a YAML serialization.
 ///
@@ -59,7 +61,7 @@ impl<'a> From<Scalar<'a>> for Event<'a> {
 ///
 /// A request is honoured when the scalar, written that way at that place,
 /// reads back as the same value; otherwise the emitter uses its automatic
-/// choice. Plain `true` would read back as a boolean, so it is quoted; a
+/// choice, or fails, depending on the scalar's [`StyleMode`]. Plain `true` would read back as a boolean, so it is quoted; a
 /// block scalar cannot appear in a flow collection or as an implicit key;
 /// single quotes cannot hold characters that need escapes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -78,6 +80,114 @@ pub enum ScalarStyle {
     Literal,
     /// Folded block scalar `>` (§8.1.3).
     Folded,
+}
+
+/// How strictly a scalar's requested [`ScalarStyle`] (and [`Chomping`]) is
+/// applied.
+///
+/// ```
+/// use utilify_yaml_emit::{Emitter, ErrorKind, Scalar, ScalarStyle, StyleMode, StyleRefusal};
+///
+/// // `Prefer` (the default) falls back to a safe style; `Require` fails.
+/// let mut e = Emitter::new(String::new());
+/// e.emit(Scalar::str("true").style(ScalarStyle::Plain))?;
+/// assert_eq!(e.finish()?, "'true'\n");
+///
+/// let mut e = Emitter::new(String::new());
+/// let err = e.emit(Scalar::str("true").style(ScalarStyle::Plain).style_mode(StyleMode::Require));
+/// assert!(matches!(
+///     err.unwrap_err().kind(),
+///     ErrorKind::StyleNotAllowed { reason: StyleRefusal::Resolves, .. }
+/// ));
+///
+/// // `Trusted`: the caller vouches for how the plain text resolves.
+/// let mut e = Emitter::new(String::new());
+/// e.emit(Scalar::str("1.e+21").style(ScalarStyle::Plain).style_mode(StyleMode::Trusted))?;
+/// assert_eq!(e.finish()?, "1.e+21\n"); // a float to a core-schema parser
+/// # Ok::<(), utilify_yaml_emit::Error>(())
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
+pub enum StyleMode {
+    /// The request is a preference: it is used when the scalar, written
+    /// that way at that place, reads back as the same value, and replaced
+    /// by the automatic choice otherwise. Never fails.
+    #[default]
+    Prefer,
+    /// The request is written exactly, or the event fails with
+    /// [`ErrorKind::StyleNotAllowed`](crate::ErrorKind::StyleNotAllowed)
+    /// (nothing is written for it). The accepted (text, style, place)
+    /// combinations are exactly those [`StyleMode::Prefer`] honours, so
+    /// the round-trip guarantee is unchanged. One refinement: a plain
+    /// scalar with a tag other than `!` is not refused for
+    /// [`StyleRefusal::Resolves`](crate::StyleRefusal::Resolves), since an
+    /// explicit tag, not the schema, decides its type (§3.3.2, §6.8.1).
+    /// [`ScalarStyle::Any`] still means the automatic choice.
+    Require,
+    /// Like [`StyleMode::Require`], but a plain scalar is written even
+    /// when the schema would resolve it to another type: the caller takes
+    /// responsibility for what the text means to the reader (`1.e+21` as
+    /// a float, `yes` or `2001-12-14` plain under the YAML 1.2 core
+    /// schema, `~` as null). The round-trip guarantee then covers the text
+    /// and style, not a string type. Everything that would make the
+    /// document unparseable, or change the text a parser reads, is still
+    /// refused: the plain grammar (§7.3.3), document markers (§9.1.2) and
+    /// this crate's portability rules for flow collections. Duplicate-key
+    /// detection compares such keys by the core-schema value of the text.
+    Trusted,
+}
+
+/// The requested chomping indicator of a literal or folded block scalar
+/// (YAML 1.2.2 §8.1.1.2). It is used only when the scalar is written as a
+/// block scalar.
+///
+/// Chomping decides how a parser treats the final line break and trailing
+/// empty lines, so it must agree with the text's trailing line breaks:
+///
+/// | Chomping | Header | Trailing line breaks in the text |
+/// |---|---|---|
+/// | `Strip` | `\|-` | none |
+/// | `Clip` | `\|` | exactly one |
+/// | `Keep` | `\|+` | one or more |
+///
+/// Any other combination cannot be written without changing the value: it
+/// falls back to `Auto` under [`StyleMode::Prefer`] and fails with
+/// [`StyleRefusal::Chomping`](crate::StyleRefusal::Chomping) otherwise. A
+/// document ending in a keep-chomped scalar gets a `...` marker (§9.1.2),
+/// so nothing after it is read as its trailing lines.
+///
+/// ```
+/// use utilify_yaml_emit::{Chomping, Collection, Emitter, Event, Scalar, ScalarStyle, StyleMode};
+///
+/// // YAML 1.2.2 Example 8.4, "Chomping Final Line Break".
+/// let mut e = Emitter::new(String::new());
+/// e.emit(Event::MappingStart(Collection::new()))?;
+/// for (key, text, chomping) in [
+///     ("strip", "text", Chomping::Strip),
+///     ("clip", "text\n", Chomping::Clip),
+///     ("keep", "text\n", Chomping::Keep),
+/// ] {
+///     e.emit(Scalar::str(key))?;
+///     e.emit(Scalar::str(text).style(ScalarStyle::Literal).chomping(chomping).style_mode(StyleMode::Require))?;
+/// }
+/// e.emit(Event::MappingEnd)?;
+/// assert_eq!(e.finish()?, "strip: |-\n  text\nclip: |\n  text\nkeep: |+\n  text\n...\n");
+/// # Ok::<(), utilify_yaml_emit::Error>(())
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
+pub enum Chomping {
+    /// Chosen from the text: `-` for no trailing line break, none for
+    /// one, `+` for two or more.
+    #[default]
+    Auto,
+    /// `-`: the final line break and trailing empty lines are dropped.
+    Strip,
+    /// No indicator: the final line break is kept, trailing empty lines
+    /// are dropped.
+    Clip,
+    /// `+`: the final line break and trailing empty lines are kept.
+    Keep,
 }
 
 /// A requested collection presentation.
@@ -208,6 +318,10 @@ pub struct Scalar<'a> {
     pub tag: Option<Tag<'a>>,
     /// The requested style; only strings have a choice of style.
     pub style: ScalarStyle,
+    /// How strictly `style` and `chomping` are applied.
+    pub style_mode: StyleMode,
+    /// The requested chomping indicator, for literal and folded scalars.
+    pub chomping: Chomping,
 }
 
 impl<'a> Scalar<'a> {
@@ -219,6 +333,8 @@ impl<'a> Scalar<'a> {
             anchor: None,
             tag: None,
             style: ScalarStyle::Any,
+            style_mode: StyleMode::Prefer,
+            chomping: Chomping::Auto,
         }
     }
 
@@ -270,6 +386,22 @@ impl<'a> Scalar<'a> {
     #[must_use]
     pub const fn style(mut self, style: ScalarStyle) -> Scalar<'a> {
         self.style = style;
+        self
+    }
+
+    /// Sets how strictly the requested style and chomping are applied
+    /// (default [`StyleMode::Prefer`]).
+    #[must_use]
+    pub const fn style_mode(mut self, mode: StyleMode) -> Scalar<'a> {
+        self.style_mode = mode;
+        self
+    }
+
+    /// Sets the requested chomping indicator for a literal or folded
+    /// scalar (default [`Chomping::Auto`]).
+    #[must_use]
+    pub const fn chomping(mut self, chomping: Chomping) -> Scalar<'a> {
+        self.chomping = chomping;
         self
     }
 }

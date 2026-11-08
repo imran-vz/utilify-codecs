@@ -472,6 +472,7 @@ fn yaml11_timestamp(s: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alloc::format;
 
     fn core(s: &str) -> bool {
         is_ambiguous(s.as_bytes(), Schema::Core)

@@ -14,8 +14,10 @@ use proptest::prelude::*;
 use serde::{Deserialize, Serialize};
 use utilify_yaml_emit::{
     BytesFormat, EnumFormat, ErrorKind, Options, Serializer, to_fmt, to_string, to_string_into,
-    to_string_with, to_vec, to_writer, to_writer_with,
+    to_string_with, to_vec,
 };
+#[cfg(feature = "std")]
+use utilify_yaml_emit::{to_writer, to_writer_with};
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 enum Shape {
@@ -284,9 +286,7 @@ fn streams_and_sinks() {
         .collect();
     assert_eq!(docs.len(), 3);
 
-    let mut v = Vec::new();
-    to_writer(&mut v, &sample()).unwrap();
-    assert_eq!(v, to_vec(&sample()).unwrap());
+    let v = to_vec(&sample()).unwrap();
     assert_eq!(String::from_utf8(v).unwrap(), to_string(&sample()).unwrap());
     let mut s = String::from("> ");
     to_fmt(&mut s, &[1, 2]).unwrap();
@@ -301,6 +301,14 @@ fn streams_and_sinks() {
         &ErrorKind::DepthLimitExceeded { limit: 2 }
     );
     assert_eq!(s, "keep");
+}
+
+#[cfg(feature = "std")]
+#[test]
+fn io_sinks() {
+    let mut v = Vec::new();
+    to_writer(&mut v, &sample()).unwrap();
+    assert_eq!(v, to_vec(&sample()).unwrap());
 
     struct Full;
     impl std::io::Write for Full {

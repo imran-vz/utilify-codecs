@@ -77,6 +77,8 @@ export const SOURCES = [
   icu("ibm-872_P100-1999.ucm"),
   icu("ibm-1010_P100-1995.ucm"),
   icu("ibm-1132_P100-1998.ucm"),
+  icu("ibm-1133_P100-1997.ucm"),
+  icu("ibm-895_P100-1995.ucm"),
   icu("LICENSE"),
   { url: UCD + "UnicodeData.txt", license: "ucd", file: "ucd/UnicodeData.txt" },
   wg("index-jis0208.txt"),

@@ -52,6 +52,14 @@
    "entries": 256,
    "digest": "e7d84c0d602bb721401cdce7017e0e8895097b512777066514d1bf7b39f8cb6c"
   },
+  "895": {
+   "file": "ibm-895_P100-1995.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/ibm-895_P100-1995.ucm",
+   "sourceSha256": "6bef44d22f7ddc83653a39abb99eda1374239b05df61f1dee70adfbc4e1081d2",
+   "role": "source",
+   "entries": 128,
+   "digest": "2190e1b2ab4b2744ce7ec8a21ee8ec8535f0019e64411ff009d680fc82d6e133"
+  },
   "932": {
    "file": "windows-932-2000.ucm",
    "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-932-2000.ucm",
@@ -107,6 +115,14 @@
    "role": "source",
    "entries": 230,
    "digest": "9314d2ee8ed6e55cc1cb8dcee690d661e0abb3d7cc2daa86d4fbe381308c769d"
+  },
+  "1133": {
+   "file": "ibm-1133_P100-1997.ucm",
+   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/ibm-1133_P100-1997.ucm",
+   "sourceSha256": "8ad2bd7f6a15988cb1bb58fbaa21141b0dd0ae716cd4119400d7dcc4560ec6a9",
+   "role": "source",
+   "entries": 230,
+   "digest": "11bf802aca2582f9ba497f1b39b74b6e2dc18384482ee57cd4b4b9d0e70e2cd6"
   },
   "1140": {
    "file": "windows-1140-2000.ucm",

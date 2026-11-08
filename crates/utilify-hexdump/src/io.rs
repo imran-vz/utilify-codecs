@@ -116,7 +116,8 @@ fn read<D: Decode, R: BufRead>(
 ///
 /// Memory is bounded whatever is written: each `write` takes at most
 /// 8 KiB, and the text is written out 64 KiB at a time (a line is at most
-/// [`Layout::MAX_LINE_LEN`]).
+/// the layout's [`LayoutLimits::max_line_len`](crate::LayoutLimits::max_line_len),
+/// by default [`Layout::MAX_LINE_LEN`]).
 ///
 /// Dropping the writer finishes the dump, ignoring errors; call
 /// [`finish`](DumpWriter::finish) to see them.

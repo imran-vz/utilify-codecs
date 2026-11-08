@@ -31,6 +31,8 @@ pub mod futures;
 #[cfg(feature = "alloc")]
 pub mod oid_names;
 #[cfg(feature = "alloc")]
+mod raw;
+#[cfg(feature = "alloc")]
 mod reader;
 #[cfg(feature = "serde")]
 #[cfg_attr(docsrs, doc(cfg(feature = "serde")))]
@@ -64,6 +66,8 @@ pub use element::{Content, Element, parse, parse_all, parse_prefix};
 pub use encoder::IoOutput;
 #[cfg(feature = "alloc")]
 pub use encoder::{EncodeOptions, Encoder, Output};
+#[cfg(feature = "alloc")]
+pub use raw::{RawElement, RawWalker, is_element_sequence};
 #[cfg(feature = "alloc")]
 pub use reader::{Event, Reader};
 #[cfg(feature = "std")]

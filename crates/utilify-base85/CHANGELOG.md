@@ -5,6 +5,20 @@ All notable changes to this crate are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `UnicodeAlphabet` (any 85 distinct `char`s; `const fn new`, `FromStr`,
+  `TryFrom<&str>` / `TryFrom<&[char]>`, `From<Alphabet>`, `to_ascii`,
+  presets `ASCII85` / `Z85` / `RFC1924`) and `UnicodeOptions` (encode to
+  `String` / `UnicodeDisplay`, decode from `&str`; `zero_group(Option<char>)`,
+  `partial`, `ignore_whitespace`, `skip_invalid`; `_into`, `_to_slice` and
+  length functions).
+- `Error::char_index` (character index of Unicode decoding errors, next to
+  the byte offset in `position`) and `Error::with_char_index`.
+- `ErrorKind::{InvalidChar, MisplacedShorthandChar, DuplicateChar,
+  ShorthandCharInAlphabet}`.
+- Fuzz target `unicode`.
+
 ## [0.1.0] - unreleased
 
 ### Added

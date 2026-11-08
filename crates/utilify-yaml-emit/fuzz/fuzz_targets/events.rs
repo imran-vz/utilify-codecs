@@ -5,7 +5,8 @@
 
 use libfuzzer_sys::fuzz_target;
 use utilify_yaml_emit::{
-    Collection, CollectionStyle, Emitter, Event, Options, Scalar, ScalarStyle, ScalarValue, Tag,
+    Chomping, Collection, CollectionStyle, Emitter, Event, Options, Scalar, ScalarStyle,
+    ScalarValue, StyleMode, Tag,
 };
 
 #[path = "input.rs"]
@@ -56,6 +57,19 @@ fn style(b: u8) -> ScalarStyle {
     ][usize::from(b % 6)]
 }
 
+fn mode(b: u8) -> StyleMode {
+    [StyleMode::Prefer, StyleMode::Require, StyleMode::Trusted][usize::from(b % 3)]
+}
+
+fn chomping(b: u8) -> Chomping {
+    [
+        Chomping::Auto,
+        Chomping::Strip,
+        Chomping::Clip,
+        Chomping::Keep,
+    ][usize::from(b % 4)]
+}
+
 fn cstyle(b: u8) -> CollectionStyle {
     [
         CollectionStyle::Any,
@@ -93,9 +107,16 @@ fn raw_event(a: u8, b: u8) -> Event<'static> {
         4 => Event::MappingStart(c),
         5 => Event::MappingEnd,
         6 => Event::Alias(NAMES[usize::from(b) % NAMES.len()]),
-        7 => Event::Scalar(Scalar::new(ScalarValue::Int(i128::from(b) - 100))),
+        7 => Event::Scalar(
+            Scalar::new(ScalarValue::Int(i128::from(b) - 100))
+                .style(style(b >> 3))
+                .style_mode(mode(b >> 6)),
+        ),
         _ => {
-            let mut s = Scalar::str(text).style(style(a >> 4));
+            let mut s = Scalar::str(text)
+                .style(style(a >> 4))
+                .style_mode(mode(b >> 1))
+                .chomping(chomping(b >> 5));
             if let Some(t) = tag(a >> 1) {
                 s = s.tag(t);
             }

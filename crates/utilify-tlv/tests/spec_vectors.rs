@@ -5,7 +5,9 @@
 mod common;
 use common::hex;
 use common::{ko, parse_ber, parse_fixed};
-use utilify_tlv::ber::{self, BerOptions, BerWriter, Class, Padding, Tag, encode_length_into};
+use utilify_tlv::ber::{
+    self, BerOptions, BerWriter, Class, Length, Padding, Tag, encode_length_into,
+};
 use utilify_tlv::fixed::{self, Endian, FixedOptions};
 use utilify_tlv::{ErrorKind, Field};
 
@@ -80,6 +82,96 @@ fn length_of_length_beyond_maximum_rejected() {
     let tree_bytes = hex("04 88 00 00 00 00 00 00 00 01 AA");
     let tree = parse_ber(&tree_bytes, &opts).unwrap();
     assert_eq!(tree.roots().next().unwrap().value(), [0xAA]);
+}
+
+/// `tag`, a long-form length of `k` subsequent bytes (zero-padded) for a
+/// one-byte value, then the value `AA`.
+fn padded_long_form(tag: &[u8], k: usize) -> Vec<u8> {
+    let mut v = tag.to_vec();
+    v.push(0x80 | k as u8);
+    v.extend(std::iter::repeat_n(0, k - 1));
+    v.extend([0x01, 0xAA]);
+    v
+}
+
+#[test]
+fn x690_8_1_3_5_long_form_up_to_126_subsequent_bytes() {
+    // X.690 §8.1.3.5: the first byte (`81` to `FE`) gives the number of
+    // subsequent bytes, 1 to 126; leading zero bytes are BER (NOTE 2).
+    let opts = BerOptions::default().max_length_bytes(ber::MAX_LENGTH_BYTES);
+    for k in [1, 8, 9, 32, 33, 100, 125, 126] {
+        let data = padded_long_form(&[0x04], k);
+        let tree = parse_ber(&data, &opts).unwrap();
+        let n = tree.roots().next().unwrap();
+        assert_eq!((n.value(), n.value_offset()), (&[0xAA][..], 2 + k), "k {k}");
+        assert_eq!(
+            ber::decode_length(&data[1..], &opts).unwrap(),
+            (Length::Definite(1), 1 + k)
+        );
+        // Over the configured maximum: `InvalidLength` at the length field.
+        let fewer = BerOptions::default().max_length_bytes(k - 1);
+        if k > 1 {
+            assert_eq!(
+                parse_ber(&data, &fewer).map(|_| ()).map_err(ko),
+                Err((
+                    ErrorKind::InvalidLength {
+                        byte: 0x80 | k as u8
+                    },
+                    Some(1)
+                ))
+            );
+        }
+        // Minimal lengths refuse the padding (DER, X.690 §10.1).
+        if k > 1 {
+            assert_eq!(
+                parse_ber(&data, &opts.require_minimal_length(true))
+                    .map(|_| ())
+                    .map_err(ko),
+                Err((ErrorKind::NonMinimalLength, Some(1)))
+            );
+        }
+    }
+    // The largest header: a 4-byte tag and `FE` + 126 bytes (131 bytes),
+    // through every entry point (`parse_ber` also reads it byte by byte).
+    let wide = opts.max_tag_len(4);
+    let data = padded_long_form(&[0xDF, 0x81, 0x81, 0x01], ber::MAX_LENGTH_BYTES);
+    let tree = parse_ber(&data, &wide).unwrap();
+    assert_eq!(tree.roots().next().unwrap().value_offset(), 131);
+    // Lengths must fit in `u64`: a non-zero byte before the last eight.
+    let mut over = padded_long_form(&[0x04], 9);
+    over[2] = 0x01;
+    assert_eq!(
+        parse_ber(&over, &opts).map(|_| ()).map_err(ko),
+        Err((ErrorKind::LengthOverflow, Some(1)))
+    );
+    let mut over = padded_long_form(&[0x04], 126);
+    over[2] = 0x01;
+    assert_eq!(
+        ber::decode_length(&over[1..], &opts).map_err(ko),
+        Err((ErrorKind::LengthOverflow, Some(0)))
+    );
+    // `FF` stays reserved (§8.1.3.5 c), and the input may end in the field.
+    assert_eq!(
+        ber::decode_length(&[0xFF; 128], &opts).map_err(ko),
+        Err((ErrorKind::InvalidLength { byte: 0xFF }, Some(0)))
+    );
+    assert_eq!(
+        ber::decode_length(&[0xFE, 0, 0], &opts).map_err(ko),
+        Err((
+            ErrorKind::UnexpectedEnd {
+                field: Field::Length
+            },
+            Some(3)
+        ))
+    );
+    // Encoders still write the minimal form.
+    assert_eq!(&*ber::encode_length(1), [0x01]);
+    assert!(
+        BerOptions::default()
+            .max_length_bytes(126)
+            .validate()
+            .is_ok()
+    );
 }
 
 #[test]
@@ -596,7 +688,8 @@ fn invalid_ber_options() {
     for o in [
         BerOptions::default().max_tag_len(0),
         BerOptions::default().max_tag_len(5),
-        BerOptions::default().max_length_bytes(9),
+        BerOptions::default().max_length_bytes(0),
+        BerOptions::default().max_length_bytes(ber::MAX_LENGTH_BYTES + 1),
     ] {
         assert!(matches!(
             parse_ber(&[], &o).map_err(ko),
@@ -621,6 +714,84 @@ fn errors_display() {
     assert_eq!(e.to_string(), "unbalanced begin/end of constructed objects");
     assert_eq!(e.offset(), None);
     assert!(std::error::Error::source(&e).is_none());
+}
+
+// ---- X.690 §8.1.3 single length fields (`ber::decode_length`) ------------------
+
+#[test]
+fn x690_8_1_3_decode_length() {
+    let o = BerOptions::STRICT;
+    let d = |s: &str, o: &BerOptions| ber::decode_length(&hex(s), o).map_err(ko);
+    // §8.1.3.4 / §8.1.3.5 examples (L = 38, L = 201); trailing bytes ignored.
+    assert_eq!(d("26 FF", &o), Ok((Length::Definite(38), 1)));
+    assert_eq!(d("81 C9 00", &o), Ok((Length::Definite(201), 2)));
+    // §8.1.3.5 Note 2: non-minimal long forms are valid BER.
+    assert_eq!(d("82 00 C9", &o), Ok((Length::Definite(201), 3)));
+    assert_eq!(d("81 05", &o), Ok((Length::Definite(5), 2)));
+    let der = o.require_minimal_length(true);
+    assert_eq!(
+        d("82 00 C9", &der),
+        Err((ErrorKind::NonMinimalLength, Some(0)))
+    );
+    assert_eq!(
+        d("81 05", &der),
+        Err((ErrorKind::NonMinimalLength, Some(0)))
+    );
+    // ISO/IEC 7816-4 §5.2.2.2 forms up to `84`.
+    assert_eq!(d("7F", &o), Ok((Length::Definite(0x7F), 1)));
+    assert_eq!(
+        d("84 FF FF FF FF", &o),
+        Ok((Length::Definite(0xFFFF_FFFF), 5))
+    );
+    assert_eq!(
+        d("88 FF FF FF FF FF FF FF FF", &o.max_length_bytes(8)),
+        Ok((Length::Definite(u64::MAX), 9))
+    );
+    // §8.1.3.6: the indefinite form is reported, not rejected.
+    assert_eq!(d("80 00", &o), Ok((Length::Indefinite, 1)));
+    assert_eq!(d("80", &der), Ok((Length::Indefinite, 1)));
+    // §8.1.3.5 c: `FF` is reserved; over-long forms exceed max_length_bytes.
+    assert_eq!(
+        d("FF", &o.max_length_bytes(8)),
+        Err((ErrorKind::InvalidLength { byte: 0xFF }, Some(0)))
+    );
+    assert_eq!(
+        d("85 00 00 00 00 01", &o),
+        Err((ErrorKind::InvalidLength { byte: 0x85 }, Some(0)))
+    );
+    // Truncation points at the missing byte.
+    assert_eq!(
+        d("", &o),
+        Err((
+            ErrorKind::UnexpectedEnd {
+                field: Field::Length
+            },
+            Some(0)
+        ))
+    );
+    assert_eq!(
+        d("82 01", &o),
+        Err((
+            ErrorKind::UnexpectedEnd {
+                field: Field::Length
+            },
+            Some(2)
+        ))
+    );
+    assert!(matches!(
+        d("01", &o.max_length_bytes(0)),
+        Err((ErrorKind::InvalidOptions(_), None))
+    ));
+    // Encoding.
+    assert_eq!(Length::Definite(201).definite(), Some(201));
+    assert_eq!(Length::Indefinite.definite(), None);
+    assert_eq!(&*Length::Definite(38).to_bytes(), [0x26]);
+    assert_eq!(&*Length::Definite(201).to_bytes(), [0x81, 0xC9]);
+    assert_eq!(
+        &*Length::Definite(u64::MAX).to_bytes(),
+        hex("88 FF FF FF FF FF FF FF FF")
+    );
+    assert_eq!(&*Length::Indefinite.to_bytes(), [0x80]);
 }
 
 // ---- Fixed-size TLV ------------------------------------------------------------
@@ -715,11 +886,11 @@ fn fixed_errors() {
         )) | Err((ErrorKind::ValueLimit { .. }, Some(0)))
     ));
     assert!(matches!(
-        parse_fixed(&[], &FixedOptions::new(0, 1)).map_err(ko),
+        parse_fixed(&[], &FixedOptions::new(1, 0)).map_err(ko),
         Err((ErrorKind::InvalidOptions(_), None))
     ));
     assert!(matches!(
-        parse_fixed(&[], &FixedOptions::new(1, 9)).map_err(ko),
+        parse_fixed(&[], &FixedOptions::new(1, 33)).map_err(ko),
         Err((ErrorKind::InvalidOptions(_), None))
     ));
     assert_eq!(

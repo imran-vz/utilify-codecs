@@ -214,7 +214,8 @@ impl Buffered {
 /// iterators [`records`](Self::records), [`byte_records`](Self::byte_records)
 /// and (with `serde`) `deserialize`.
 ///
-/// With [`Terminator::Any`](crate::Terminator::Any), a record ending in a
+/// With [`Terminator::Any`](crate::Terminator::Any) (or a terminator set
+/// holding CR and LF), a record ending in a
 /// lone CR is returned once the next byte arrives or the input ends (the
 /// reader waits to see whether an LF follows): on a live stream it waits
 /// for more input. Use [`Terminator::CrLf`](crate::Terminator::CrLf) or a

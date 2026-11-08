@@ -27,11 +27,21 @@ Out of scope:
 - A borrowed `ValueRef<'a>` tree. Zero-copy decoding is provided by the serde
   `Deserializer` (`&'de str`, `&'de [u8]`, `Cow`); a second value type would
   duplicate the stack-safe drop/clone/eq/debug machinery for little gain.
-- A token-level pull/push API (rmp-style `write_array_len`). Streaming large
-  data is done with serde (`to_writer` with known-length sequences writes
-  straight through) and the message readers below.
+- A token API over `std::io::Read` or async readers. `TokenReader` works on
+  a slice (payloads borrow from it); stream framing is done by the message
+  readers below, whose `read_message` / `MessageCodec` output a
+  `TokenReader` can then walk.
+- Header-only token writes with the payload streamed afterwards. A
+  `TokenWriter` token carries its whole payload so the UTF-8 and timestamp
+  checks run before any byte is written.
 
 ## Public API
+
+The wire-level token API exists for adapters that must see or choose the
+format of each object (fixext vs ext 8/16/32, integer and length widths),
+which `Value` deliberately normalises away. It shares the value
+decoder's options, checks, error kinds and offsets, so it accepts exactly
+the same input, and the writer refuses anything its decoder would reject.
 
 ```text
 Value, Integer, IntegerOutOfRange, Str, Array, Map, Extension, Timestamp, MAX_NANOSECONDS
@@ -49,6 +59,10 @@ DecodeError { kind(), offset(), io_error()* }, DecodeErrorKind
 EncodeError { kind(), io_error()* }, EncodeErrorKind
 DEFAULT_MAX_DEPTH (1024), DEFAULT_MAX_RECURSION (128), DEFAULT_MAX_MESSAGE_LEN (16 MiB)
 ExtensionType (trait), ExtensionError, Extension::{to_typed, from_typed}
+Format (every spec format; from_marker, name), Token<'a> (smallest_format)
+TokenReader<'a> { new, with_options, next_token, position, remaining, depth } (Iterator)
+TokenWriter<W: Output> { new, with_options, max_depth, write, write_as, depth,
+                         get_ref, get_mut, into_inner, finish }
 
 std:        decode_from_reader(R) , ValueReader<R> (Iterator of messages)
 serde:      to_vec, to_vec_with, to_writer*, to_writer_with*, from_slice, from_slice_with,

@@ -180,6 +180,40 @@ raw bytes or an AMF 3 value follow; the decoders then read the body into
 Flex's `ArrayCollection`, `ArrayList` and `ObjectProxy`, whose body is one
 value. Unregistered classes are an `ErrorKind::Externalizable` error.
 
+## Wire-level inspection
+
+[`wire::Reader`] reads AMF 0 or AMF 3 as it is encoded, for inspectors
+and protocol analysers: an iterator of events in wire order, each with its
+offset, byte range, depth and type marker. AMF 3 events keep the raw U29
+headers, inline values versus references (indices unresolved, checked),
+the table index each inline entry receives, traits as encoded (inline or
+by reference, class name, dynamic and externalizable flags, sealed names
+in order), ECMA-array counts as declared, and vector kinds with their
+fixed flag. Strings borrow the input. An externalizable object without a
+registered handler ends the reader with `OpaqueExternalizable` (its class
+name and the rest of the input) instead of an error.
+
+```rust
+use utilify_amf::wire::{Amf0Event, Amf3Event, EventKind, Reader, TraitsRef};
+use utilify_amf::DecodeOptions;
+
+// AMF 0 ECMA array (§2.10) declaring 5 entries, holding {o: AVM+ object}.
+let bytes = b"\x08\0\0\0\x05\x00\x01o\x11\x0A\x0B\x01\x03k\x04\x07\x01\x00\x00\x09";
+for event in Reader::amf0(bytes, &DecodeOptions::STRICT) {
+    let event = event?;
+    match &event.kind {
+        EventKind::Amf0(Amf0Event::EcmaArrayStart { declared_count, .. }) => assert_eq!(*declared_count, 5),
+        EventKind::Amf3(Amf3Event::ObjectStart { header, traits_ref, traits, .. }) => {
+            assert_eq!((event.offset, *header), (9, 0x0B));
+            assert_eq!(*traits_ref, TraitsRef::Inline { index: 0 });
+            assert!(traits.dynamic && traits.sealed_names.is_empty());
+        }
+        _ => {}
+    }
+}
+# Ok::<(), utilify_amf::Error>(())
+```
+
 ## JSON
 
 With `serde_json` (or `utilify-js-json`), the `json` module converts with the
@@ -214,7 +248,7 @@ assert_eq!(json::amf3_to_serde_json(&value)?, serde_json::json!([1, "x"]));
 
 | Limit | Default | Applies to |
 |---|---|---|
-| `DecodeOptions::max_depth` | 1024 | value decoders, streams, codecs, packets |
+| `DecodeOptions::max_depth` | 1024 | value decoders, streams, codecs, packets, `wire::Reader` |
 | `DecodeOptions::serde_max_depth` | 64 | serde deserialisers |
 | `EncodeOptions::serde_max_depth` | 64 | serde serialisers |
 | `DecodeOptions::max_expanded_values` | 2^24 | values re-read through references (serde) |

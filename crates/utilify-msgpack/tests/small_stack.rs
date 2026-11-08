@@ -1,5 +1,6 @@
 //! The serde, reader and codec entry points on a 512 KiB stack with
 //! hostile nesting at and beyond their limits.
+#![cfg(feature = "std")]
 #![allow(clippy::unwrap_used, clippy::panic)] // test code
 
 use utilify_msgpack::{DEFAULT_MAX_DEPTH, DecodeErrorKind, DecodeOptions, ValueReader};

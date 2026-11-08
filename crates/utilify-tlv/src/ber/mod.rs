@@ -10,7 +10,8 @@
 //!   itself (short form); `81`..`84` announce 1 to 4 subsequent bytes
 //!   holding the length as a big-endian integer (long form). The
 //!   indefinite form `80` is not used by ISO/IEC 7816-4 or EMV and is
-//!   rejected.
+//!   rejected by the parsers; [`decode_length`] decodes a single length
+//!   field on its own and reports `80` as [`Length::Indefinite`].
 //! * **Value** (EMV Annex B3): the value of a constructed object is itself
 //!   a sequence of BER-TLV objects, parsed on demand ([`Tlv::children`]) or
 //!   all at once ([`parse`]), with a depth limit and never on the call
@@ -33,6 +34,7 @@
 //! | [`parse`] | whole input checked and indexed as a flat [`BerTree`] |
 //! | [`validate`] | the checks of [`parse`] without building a tree |
 //! | [`BerWriter`], [`encode`] | encoding with minimal lengths |
+//! | [`decode_length`], [`encode_length`] | one length field on its own |
 //! | [`Record`] | owned object, from the stream readers and codecs |
 
 mod header;
@@ -47,7 +49,7 @@ mod tree;
 #[cfg(feature = "alloc")]
 mod write;
 
-pub use header::{LengthBytes, encode_length};
+pub use header::{Length, LengthBytes, MAX_LENGTH_BYTES, decode_length, encode_length};
 pub use options::{BerOptions, DEFAULT_MAX_VALUE_LEN, Padding};
 pub use parse::{Iter, Tlv, iter};
 pub use tag::{Class, InvalidTag, Tag, TagBytes};
@@ -66,7 +68,8 @@ pub use tree::{BerTree, Children, Node, Nodes, parse, validate};
 pub use write::{BerWriter, encode, encode_into, encoded_len};
 
 #[cfg(feature = "std")]
-pub(crate) use header::{Header, MAX_HEADER_LEN, Step, check, step};
+pub(crate) use header::{Header, MAX_ENCODED_HEADER_LEN, MAX_HEADER_LEN, Step, check, step};
+pub(crate) use header::{LengthStep, length_step};
 #[cfg(any(feature = "tokio", feature = "futures-io", feature = "tokio-util"))]
 pub(crate) use tree::check_header;
 #[cfg(feature = "tokio-util")]

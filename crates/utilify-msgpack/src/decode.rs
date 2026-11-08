@@ -137,13 +137,11 @@ impl DecodeOptions {
     }
 
     /// Whether invalid UTF-8 is kept.
-    #[cfg(any(feature = "serde", feature = "tokio-util"))]
     pub(crate) const fn invalid_utf8_allowed(&self) -> bool {
         self.allow_invalid_utf8
     }
 
     /// Whether extension type -1 decodes as a timestamp.
-    #[cfg(any(feature = "serde", feature = "tokio-util"))]
     pub(crate) const fn timestamps_enabled(&self) -> bool {
         self.timestamps
     }

@@ -1,5 +1,6 @@
 //! Allocation bounds of the readers and codecs, measured with a counting
 //! allocator.
+#![cfg(feature = "std")]
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use utilify_alloc_counter::{Counting, measure};

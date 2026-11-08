@@ -51,9 +51,9 @@ full:
 |---|---|
 | Type system, Limitation | [`Value`], [`Integer`], [`Str`], [`Map`], [`EncodeErrorKind::TooLong`] |
 | Extension types | [`Extension`], [`ExtensionType`], [`Ext`], [`ext`] |
-| Formats (nil, bool, int, float, str, bin, array, map, ext) | [`decode`], [`encode`], [`Serializer`], [`Deserializer`] |
+| Formats (nil, bool, int, float, str, bin, array, map, ext) | [`decode`], [`encode`], [`Serializer`], [`Deserializer`]; each format by name: [`Format`], [`TokenReader`], [`TokenWriter`] |
 | Timestamp extension type (32/64/96, nanosecond limit) | [`Timestamp`] |
-| Serialization: smallest format | [`encode`], [`FloatFormat`] |
+| Serialization: smallest format | [`encode`], [`FloatFormat`], [`Token::smallest_format`]; larger formats the spec also allows: [`TokenWriter::write_as`] |
 | Deserialization: format to type | [`decode`], [`DecodeOptions`] |
 | Profile (application subsets) | the JSON conversions (features `serde_json`, `utilify-js-json`) |
 
@@ -84,14 +84,15 @@ Choices the spec leaves to implementations:
 ## Streams
 
 ```rust
+# #[cfg(feature = "std")] {
 use utilify_msgpack::{encode_to_writer, Value, ValueReader};
 
 let mut out = Vec::new();
-encode_to_writer(&mut out, &Value::from("a"))?;
-encode_to_writer(&mut out, &Value::from(2))?;
-let values: Vec<Value> = ValueReader::new(&out[..]).collect::<Result<_, _>>()?;
+encode_to_writer(&mut out, &Value::from("a")).unwrap();
+encode_to_writer(&mut out, &Value::from(2)).unwrap();
+let values: Vec<Value> = ValueReader::new(&out[..]).collect::<Result<_, _>>().unwrap();
 assert_eq!(values, [Value::from("a"), Value::from(2)]);
-# Ok::<(), Box<dyn std::error::Error>>(())
+# }
 ```
 
 Readers consume exactly the bytes of each object (no read-ahead), so a
@@ -133,6 +134,45 @@ let mut buf = bytes::BytesMut::from(&[0x01, 0x92][..]);
 assert_eq!(codec.decode(&mut buf).unwrap(), Some(1.into()));
 assert_eq!(codec.decode(&mut buf).unwrap(), None); // waiting for the array
 # }
+```
+
+## Wire-level tokens
+
+[`decode`] and [`encode`] work with values, which do not say how an
+object was written. [`TokenReader`] reads a slice one object header at a
+time and reports its [`Format`] (`uint 64` or positive fixint, `fixext 4`
+or `ext 8`, `array 16` or fixarray) with a [`Token`]: the scalar, the
+borrowed str / bin / ext payload, or an array or map length whose
+elements follow as further tokens. It checks exactly what [`decode`]
+checks, with the same [`DecodeOptions`], error kinds and offsets, and
+allocates only a counter per open container (at most `max_depth`).
+
+[`TokenWriter`] writes tokens in their smallest format
+([`TokenWriter::write`], the same bytes as [`encode`]) or in a format the
+caller names ([`TokenWriter::write_as`]): the spec allows any format whose
+range holds the value, so 5 may be written as `int 64` and a 4-byte
+extension as `ext 8`. A format that cannot hold the token is
+[`EncodeErrorKind::UnsuitableFormat`] and writes nothing. The writer
+applies the [`EncodeOptions`] UTF-8 and timestamp checks, limits nesting
+to [`DEFAULT_MAX_DEPTH`] (`TokenWriter::max_depth`), and counts the
+elements each header promises ([`TokenWriter::finish`] refuses to stop
+inside a container), so its output always decodes.
+
+```rust
+use utilify_msgpack::{Format, Token, TokenReader, TokenWriter};
+
+let mut w = TokenWriter::new(Vec::new());
+w.write_as(Format::Array16, Token::Array(2))?;
+w.write_as(Format::Int64, Token::Integer(5.into()))?;
+w.write_as(Format::Ext8, Token::Ext { type_id: 7, data: &[1, 2, 3, 4] })?;
+let bytes = w.finish()?;
+
+let formats: Vec<Format> = TokenReader::new(&bytes)
+    .map(|t| t.map(|(format, _)| format))
+    .collect::<Result<_, _>>()?;
+assert_eq!(formats, [Format::Array16, Format::Int64, Format::Ext8]);
+assert_eq!(utilify_msgpack::decode(&bytes)?, utilify_msgpack::decode(&[0x92, 5, 0xd6, 7, 1, 2, 3, 4])?);
+# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 ## Serde
@@ -184,6 +224,7 @@ assert_eq!(utilify_msgpack::from_slice::<Ext<Version>>(&bytes).unwrap().0 .0, 2)
 | [`DecodeOptions::max_depth`] | [`DEFAULT_MAX_DEPTH`] = 1024 | the iterative decoders: [`decode`], readers, async, codecs, [`Value`] and ignored content through serde |
 | [`DecodeOptions::max_recursion`] | [`DEFAULT_MAX_RECURSION`] = 128 | levels the serde [`Deserializer`] visits recursively (serde visitors use a few KiB of stack per level in debug builds); also the `Value` serde guards |
 | [`DecodeOptions::max_message_len`] | [`DEFAULT_MAX_MESSAGE_LEN`] = 16 MiB | each object read from a stream: header ends, payloads and one byte per pending object are checked against it before any further byte is read |
+| `TokenWriter::max_depth` | [`DEFAULT_MAX_DEPTH`] = 1024 | arrays and maps open at once in a [`TokenWriter`] ([`TokenReader`] uses [`DecodeOptions::max_depth`]) |
 | [`EncodeOptions::max_message_len`] | 16 MiB | bytes serde serialization holds in memory: all staging buffers of unknown-length sequences and maps together, reserved payloads (extension data, staged until complete), and for the async serde writers (serde is synchronous) the whole encoding; refused before allocating. `Value` writers stream through an 8 KiB buffer |
 | `codec::DEFAULT_MAX_FRAME_LEN` | 64 KiB | the codecs' frame limit (both directions) unless given options |
 | [`SERDE_JSON_MAX_DEPTH`] | 128 | actual nesting of the `serde_json::Value`s [`to_serde_json`] builds, generated containers and extension-hook results included (serde_json drops and prints recursively); owned or rejected serde_json trees are dismantled iteratively |
@@ -242,7 +283,8 @@ assert_eq!(j, serde_json::json!({"a": 1, "b": "/w=="}));
 
 ## Testing
 
-- Spec vectors for every format and error (`tests/spec.rs`).
+- Spec vectors for every format and error (`tests/spec.rs`), and every
+  format read and written by name, smallest or not (`tests/token.rs`).
 - [msgpack-test-suite] (MIT, © 2017-2018 Yusuke Kawasaki), fetched by
   `tools/msgpack/fetch-test-suite.sh`: all 85 values and 233 encodings,
   through `decode` and serde.
@@ -334,3 +376,13 @@ MIT OR Apache-2.0.
 [`TimestampRepr::Object`]: https://docs.rs/utilify-msgpack/latest/utilify_msgpack/enum.TimestampRepr.html#variant.Object
 [`MapKeyRepr::Stringify`]: https://docs.rs/utilify-msgpack/latest/utilify_msgpack/enum.MapKeyRepr.html#variant.Stringify
 [`DuplicateKeys::LastWins`]: https://docs.rs/utilify-msgpack/latest/utilify_msgpack/enum.DuplicateKeys.html#variant.LastWins
+[`Format`]: https://docs.rs/utilify-msgpack/latest/utilify_msgpack/enum.Format.html
+[`Token`]: https://docs.rs/utilify-msgpack/latest/utilify_msgpack/enum.Token.html
+[`Token::smallest_format`]: https://docs.rs/utilify-msgpack/latest/utilify_msgpack/enum.Token.html#method.smallest_format
+[`TokenReader`]: https://docs.rs/utilify-msgpack/latest/utilify_msgpack/struct.TokenReader.html
+[`TokenWriter`]: https://docs.rs/utilify-msgpack/latest/utilify_msgpack/struct.TokenWriter.html
+[`TokenWriter::write`]: https://docs.rs/utilify-msgpack/latest/utilify_msgpack/struct.TokenWriter.html#method.write
+[`TokenWriter::write_as`]: https://docs.rs/utilify-msgpack/latest/utilify_msgpack/struct.TokenWriter.html#method.write_as
+[`TokenWriter::finish`]: https://docs.rs/utilify-msgpack/latest/utilify_msgpack/struct.TokenWriter.html#method.finish
+[`EncodeErrorKind::UnsuitableFormat`]: https://docs.rs/utilify-msgpack/latest/utilify_msgpack/enum.EncodeErrorKind.html#variant.UnsuitableFormat
+[`EncodeOptions`]: https://docs.rs/utilify-msgpack/latest/utilify_msgpack/struct.EncodeOptions.html

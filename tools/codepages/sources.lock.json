@@ -19,6 +19,11 @@
   "license": "icu-data",
   "sha256": "126d5c959c6f952687c1db1d7733144e2cec9bf5b03f088e78ba6f768b0ae235"
  },
+ "icu/ibm-1133_P100-1997.ucm": {
+  "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/ibm-1133_P100-1997.ucm",
+  "license": "icu-data",
+  "sha256": "8ad2bd7f6a15988cb1bb58fbaa21141b0dd0ae716cd4119400d7dcc4560ec6a9"
+ },
  "icu/ibm-808_P100-1999.ucm": {
   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/ibm-808_P100-1999.ucm",
   "license": "icu-data",
@@ -28,6 +33,11 @@
   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/ibm-872_P100-1999.ucm",
   "license": "icu-data",
   "sha256": "33585ee50d4677bcb58ac2309b3b298230722f92797f9e39f1a0f3e5cde2d580"
+ },
+ "icu/ibm-895_P100-1995.ucm": {
+  "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/ibm-895_P100-1995.ucm",
+  "license": "icu-data",
+  "sha256": "6bef44d22f7ddc83653a39abb99eda1374239b05df61f1dee70adfbc4e1081d2"
  },
  "icu/windows-10000-2000.ucm": {
   "url": "https://raw.githubusercontent.com/unicode-org/icu-data/8d9eb3e27e79f59dd76e278e58d68b4668835027/charset/data/ucm/windows-10000-2000.ucm",

@@ -9,7 +9,8 @@ with options for the common lenient variations. `no_std`, streaming
 - Decoding errors carry the byte offset (bad character, overflowing group,
   misplaced `z`, truncated final group, bad delimiters). Decoding is a
   single pass and reports the first problem in input order, the same way
-  from every entry point (slices, streams, async, serde).
+  from every entry point (slices, streams, async, serde). Unicode-alphabet
+  errors also carry the character index.
 - Linear time, no recursion; streams run in constant memory.
 
 ## Specifications
@@ -102,6 +103,7 @@ assert_eq!(format!("{}", Options::ADOBE.display(b"Hi")?), "<~88/~>");
 | async streams | `tokio::{EncoderWriter, DecoderReader}`, `futures::{…}` |
 | serde fields | `serde::{ascii85, ascii85_bare, adobe, btoa, z85, z85_padded, rfc1924}` (+ `::option`) |
 | IPv6 addresses | `rfc1924::{encode, encode_to_array, decode}` |
+| non-ASCII alphabets | `UnicodeAlphabet`, `UnicodeOptions` (`&str` ↔ bytes) |
 
 ## Features
 
@@ -188,7 +190,7 @@ combinations that would make the text ambiguous.
 
 | Option | What it does | Relation to the specs |
 |---|---|---|
-| `alphabet(Alphabet)` | the 85 symbols, digit 0 first; `Alphabet::new` takes any 85 distinct ASCII bytes | presets: PLRM `!`..`u`, RFC 32 Z85, RFC 1924 §4.2 |
+| `alphabet(Alphabet)` | the 85 symbols, digit 0 first; `Alphabet::new` takes any 85 distinct ASCII bytes (see `UnicodeAlphabet` for others) | presets: PLRM `!`..`u`, RFC 32 Z85, RFC 1924 §4.2 |
 | `zero_group(Option<u8>)` | one character for an all-zero full group | PLRM `z`; must not be a symbol, ignored white space, `<` / `~` with delimiters, or the space shorthand |
 | `space_group(Option<u8>)` | one character for a group of four spaces | btoa 4.2 `y`; same restrictions |
 | `partial(bool)` | allow a final group of n bytes ↔ n + 1 symbols | PLRM: yes; RFC 32: no (strict multiple-of-4/5 lengths) |
@@ -200,6 +202,58 @@ combinations that would make the text ambiguous.
 Shorthands are written only for full groups and accepted only between
 groups; a final group of one symbol and a group above 2^32 − 1 are always
 errors.
+
+## Unicode alphabets
+
+`Alphabet` and `Options` work on ASCII bytes (every specified variant, and
+the fast path). For alphabets of any 85 distinct Unicode scalar values
+(non-Latin letters, symbols, emoji), use `UnicodeAlphabet` with
+`UnicodeOptions`: it encodes to `String` (or any `fmt::Write` through
+`display`) and decodes from `&str`, with the same group arithmetic (PLRM
+§3.13.3) and an optional all-zero-group shorthand that may be any character
+outside the alphabet.
+
+```rust
+# #[cfg(feature = "alloc")] {
+use utilify_base85::{ErrorKind, UnicodeAlphabet, UnicodeOptions};
+
+let emoji: UnicodeAlphabet = ('\u{1F600}'..='\u{1F654}').collect::<String>().parse()?;
+let opts = UnicodeOptions::new(emoji).zero_group(Some('∅'));
+let text = opts.encode([0, 0, 0, 0, 0xFF])?;
+assert_eq!(text, "∅\u{1F651}\u{1F651}");
+assert_eq!(opts.decode(&text)?, [0, 0, 0, 0, 0xFF]);
+
+// Errors give the byte offset in the `&str` and the character index.
+let err = opts.decode("\u{1F600}x").unwrap_err();
+assert_eq!(err.kind(), ErrorKind::InvalidChar { ch: 'x' });
+assert_eq!((err.position(), err.char_index()), (Some(4), Some(1)));
+
+// Validation: 85 distinct symbols, shorthand outside the alphabet.
+assert_eq!("abc".parse::<UnicodeAlphabet>().unwrap_err().kind(), ErrorKind::AlphabetLength { len: 3 });
+let bad = UnicodeOptions::new(emoji).zero_group(Some('\u{1F600}'));
+assert_eq!(bad.validate().unwrap_err().kind(), ErrorKind::ShorthandCharInAlphabet { ch: '\u{1F600}' });
+# }
+# Ok::<(), utilify_base85::Error>(())
+```
+
+| `UnicodeOptions` | Default | What it does |
+|---|---|---|
+| `zero_group(Option<char>)` | `None` | one character for an all-zero full group (like `z`) |
+| `partial(bool)` | `true` | final group of n bytes ↔ n + 1 symbols; `false`: RFC 32 strict lengths |
+| `ignore_whitespace(bool)` | `false` | decoder skips PostScript white space (NUL, TAB, LF, FF, CR, SP) |
+| `skip_invalid(bool)` | `false` | decoder drops every other character |
+
+Each symbol is one `char`: a glyph made of several scalar values (an emoji
+with a variation selector, a letter plus a combining mark) cannot be a
+symbol. `UnicodeAlphabet::new` / `FromStr` reject a wrong count
+(`AlphabetLength`, in characters) and repeats (`DuplicateChar`);
+`UnicodeOptions::validate` (run by every encoder and decoder) rejects a
+shorthand in the alphabet (`ShorthandCharInAlphabet`) and white space that
+the decoder would ignore. Not offered for Unicode alphabets: delimiters,
+the space shorthand, line breaking, streams and serde helpers; an
+all-ASCII `UnicodeAlphabet` converts back with `to_ascii()` for those.
+Decoding is linear (ASCII symbols by table, others by binary search) and
+`decode_into` stages output like the ASCII codec.
 
 ## Limits
 

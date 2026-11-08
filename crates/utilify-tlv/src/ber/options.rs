@@ -1,5 +1,6 @@
 //! BER-TLV parsing options and the ISO/IEC 7816-4 and EMV presets.
 
+use super::header::MAX_LENGTH_BYTES;
 use crate::error::{Error, ErrorKind};
 
 /// Default [`BerOptions::max_value_len`] and
@@ -66,8 +67,15 @@ pub struct BerOptions {
     /// Maximum tag length in bytes, 1 to 4 (ISO/IEC 7816-4 §5.2.2.1 allows
     /// up to 3).
     pub max_tag_len: usize,
-    /// Maximum number of bytes after a long-form first length byte, 1 to 8
-    /// (ISO/IEC 7816-4 §5.2.2.2 allows up to 4: `81` to `84`).
+    /// Maximum number of bytes after a long-form first length byte, 1 to
+    /// [`MAX_LENGTH_BYTES`] (126, `FE`: the most X.690 §8.1.3.5 allows).
+    /// ISO/IEC 7816-4 §5.2.2.2 allows up to 4 (`81` to `84`). Lengths must
+    /// fit in `u64`, so above 8 the extra leading bytes must be zero (a
+    /// non-minimal form, refused with
+    /// [`require_minimal_length`](Self::require_minimal_length)); otherwise
+    /// [`ErrorKind::LengthOverflow`]. Generic BER input may use such
+    /// zero-padded long forms: `max_length_bytes(MAX_LENGTH_BYTES)` accepts
+    /// every one of them.
     pub max_length_bytes: usize,
     /// EMV Book 3 Annex B2 length sizes: a length field of one or two bytes
     /// (`00`-`7F`, `81 xx`), and of up to three bytes (`82 xx xx`) only for
@@ -242,9 +250,9 @@ impl BerOptions {
                 "max_tag_len must be 1 to 4",
             )));
         }
-        if !(1..=8).contains(&self.max_length_bytes) {
+        if !(1..=MAX_LENGTH_BYTES).contains(&self.max_length_bytes) {
             return Err(Error::new(ErrorKind::InvalidOptions(
-                "max_length_bytes must be 1 to 8",
+                "max_length_bytes must be 1 to 126",
             )));
         }
         Ok(())

@@ -12,6 +12,7 @@ The crate implements the base-85 family of byte-to-text encodings:
 | Z85 | ZeroMQ RFC 32/Z85 | all of it (strict lengths, alphabet, test case) |
 | RFC 1924 | RFC 1924 §4–§6 | 128-bit addresses (exactly 20 digits) and its alphabet |
 | Custom alphabets | (extension) | any 85 distinct ASCII symbols, custom shorthands |
+| Unicode alphabets | (extension) | any 85 distinct `char`s, `&str` ↔ bytes, optional `char` zero shorthand (`UnicodeOptions`) |
 
 Out of scope:
 
@@ -60,7 +61,15 @@ utilify_base85
 ├── serde::{serialize_with, deserialize_with,
 │           ascii85, adobe, btoa, z85, z85_padded, rfc1924
 │           (each with serialize/deserialize and an `option` submodule)}
-└── rfc1924::{encode (alloc), encode_to_array, decode}       (core)
+├── rfc1924::{encode (alloc), encode_to_array, decode}       (core)
+├── UnicodeAlphabet   any 85 distinct chars; ASCII85 / Z85 / RFC1924 consts,
+│                     const fn new, from_ascii, FromStr, value(), to_ascii()
+├── UnicodeOptions    new(alphabet), zero_group(Option<char>), partial,
+│                     ignore_whitespace, skip_invalid, validate(); encode /
+│                     encode_into (alloc), display, encoded_len (UTF-8 bytes);
+│                     decode / decode_into (alloc), decode_to_slice,
+│                     decoded_len, max_* (core)
+└── UnicodeDisplay<'a> Display wrapper
 ```
 
 Internals: one sans-I/O encoder state machine (`EncState`: pending partial
@@ -80,12 +89,24 @@ not depend on a runtime.
 
 Extension points: custom `Alphabet`s and shorthand characters.
 
+Unicode alphabets are a separate codec (`unicode.rs`) rather than a
+generalisation of `Alphabet`: the byte codec, its streams and serde helpers
+keep their ASCII table lookup and `&[u8]` input untouched, and the Unicode
+codec only needs `&str` ↔ bytes. It shares the decoder sinks (staged `Vec`,
+slice, count) and the PLRM group arithmetic, and has no delimiters, space
+shorthand, line breaking or streams (none is specified for non-ASCII text;
+an ASCII `UnicodeAlphabet` converts with `to_ascii()`). Lookup is a 128-entry
+table for ASCII symbols and a binary search over the 85 sorted symbols
+otherwise. Errors report `position()` as the byte offset in the `&str` and
+`char_index()` as the index in `char`s.
+
 ### Errors
 
 `Error` is a small `Copy` struct: `kind() -> ErrorKind` (`#[non_exhaustive]`,
-`Copy`, with payloads such as the offending byte) and `position() ->
+`Copy`, with payloads such as the offending byte or `char`), `position() ->
 Option<u64>` (byte offset into the input or stream; `None` for option and
-alphabet errors). `Display`, `core::error::Error`, `Clone`, `Copy`,
+alphabet errors) and `char_index() -> Option<u64>` (only for
+`UnicodeOptions` decoding errors). `Display`, `core::error::Error`, `Clone`, `Copy`,
 `PartialEq`, `Eq`, `Hash`, `Send + Sync + 'static`.
 
 The stream adapters implement `std::io::Read` / `Write` (and the async
@@ -216,7 +237,13 @@ The 512 KiB stack test covers slices and streams.
 - Fuzz targets: `decode_spec`, `round_trip`, `rfc1924` (existing),
   `streaming` (adapters with fuzzer-chosen chunking agree with slices,
   for Ok and Err), `serde` (helpers through `serde_json`), `slices`
-  (`_to_slice` with fuzzer-chosen output sizes); each ≥ 120 s.
+  (`_to_slice` with fuzzer-chosen output sizes), `unicode`
+  (`UnicodeOptions` decoding and round trips); each ≥ 120 s.
+- `tests/unicode.rs`: PLRM and RFC 32 vectors through ASCII
+  `UnicodeAlphabet`s, emoji / mixed-width alphabets, byte and character
+  error positions, validation errors, proptests (round trip over random
+  1–4-byte alphabets, never panics, entry points agree, agreement with
+  `Options` for ASCII alphabets).
 
 ## Open questions
 

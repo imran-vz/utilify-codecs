@@ -23,6 +23,8 @@ mod json;
 mod serde_impl;
 mod time;
 #[cfg(feature = "alloc")]
+mod token;
+#[cfg(feature = "alloc")]
 mod value;
 
 #[cfg(feature = "tokio-util")]
@@ -53,6 +55,8 @@ pub use io::{ValueReader, decode_from_reader};
 #[cfg(feature = "std")]
 pub use time::TimestampOutOfRange;
 pub use time::{MAX_NANOSECONDS, Timestamp};
+#[cfg(feature = "alloc")]
+pub use token::{Format, Token, TokenReader, TokenWriter};
 #[cfg(feature = "alloc")]
 pub use value::{Array, Extension, Integer, IntegerOutOfRange, Map, Str, Value};
 

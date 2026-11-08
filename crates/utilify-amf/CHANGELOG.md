@@ -7,6 +7,15 @@ All notable changes to this crate are documented here. The format follows
 
 ### Added
 
+- `wire` module: a wire-level reader (`wire::Reader`, an iterator of
+  `wire::Event`) for inspecting AMF 0 and AMF 3 as encoded: offsets,
+  markers, raw AMF 3 U29 headers, inline values versus unresolved (but
+  checked) references, traits as encoded, declared counts, vector kinds and
+  fixed flags. Externalizable objects without a handler end the reader
+  with `Amf3Event::OpaqueExternalizable`. Depth-bounded, never panics,
+  errors carry the offset. Externalizable handlers now also see
+  `Part::Value(None)` from this reader.
+
 - serde data format for both versions (feature `serde`): `to_vec`,
   `to_writer`, `to_value`, `from_slice` (zero-copy, references read again
   within `max_expanded_values` / `max_expanded_bytes`, cycles rejected),

@@ -19,7 +19,7 @@ fn options(cfg: u8, cfg2: u8) -> BerOptions {
         .padding_in_constructed(cfg2 & 1 != 0)
         .require_minimal_length(cfg2 & 2 != 0)
         .parse_constructed(cfg2 & 4 == 0)
-        .max_length_bytes(1 + usize::from(cfg2 >> 3 & 7))
+        .max_length_bytes([1, 2, 3, 4, 8, 9, 33, 126][usize::from(cfg2 >> 3 & 7)])
         .max_value_len(if cfg2 & 0x40 != 0 { 32 } else { usize::MAX })
         .allow_ff_tags(cfg2 & 0x80 != 0)
         .emv_length_limits(cfg2 & 0x20 != 0)

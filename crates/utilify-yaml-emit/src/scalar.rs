@@ -10,7 +10,8 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use crate::event::ScalarStyle;
+use crate::error::StyleRefusal;
+use crate::event::{Chomping, ScalarStyle};
 use crate::options::{Options, QuoteStyle};
 use crate::resolve::is_ambiguous;
 
@@ -518,7 +519,7 @@ impl Profile {
     /// checked for being made of characters that numbers use and holding a
     /// digit, `_` or `.`; if so they count as ambiguous (and get quoted),
     /// which is always safe.
-    fn ambiguous(&self, opts: &Options) -> bool {
+    pub(crate) fn ambiguous(&self, opts: &Options) -> bool {
         if !self.all_ascii {
             return false;
         }
@@ -529,35 +530,62 @@ impl Profile {
     }
 
     fn block_fit(&self, place: Place, opts: &Options) -> Option<bool> {
+        self.block_refusal(place, opts).ok()
+    }
+
+    /// Whether a block scalar can hold the text at `place`: `Ok(foldable)`
+    /// (whether folding would shorten a line), or why not.
+    fn block_refusal(&self, place: Place, opts: &Options) -> Result<bool, StyleRefusal> {
         let Place::Block {
             content_col,
             indicator,
             root,
         } = place
         else {
-            return None;
+            return Err(StyleRefusal::BlockContext);
         };
         // Only line breaks: clip chomping (§8.1.1.2) would drop the single
         // break of "\n", as there is no content line to end. An empty
         // block scalar at the root is followed by column-0 lines, which
         // some parsers (saphyr 0.2) then take as its content.
         if self.all_lf {
-            return None;
+            return Err(StyleRefusal::Empty);
         }
         let needs_indicator = self.first_non_lf == Some(SPACE);
-        // At the document root, the grammar (§9.1.3, parent indentation
-        // -1) and common parsers (libyaml, saphyr: relative to 0) disagree
-        // about what an indentation indicator means, so it is avoided
-        // there.
-        let indicator_ok = !needs_indicator || ((1..=9).contains(&indicator) && !root);
-        if !indicator_ok {
-            return None;
+        if needs_indicator {
+            // At the document root, the grammar (§9.1.3, parent
+            // indentation -1) and common parsers (libyaml, saphyr: relative
+            // to 0) disagree about what an indentation indicator means, so
+            // it is avoided there.
+            if root {
+                return Err(StyleRefusal::RootIndentationIndicator);
+            }
+            if !(1..=9).contains(&indicator) {
+                return Err(StyleRefusal::IndentationIndicatorRange);
+            }
         }
         let limit = available_width(opts, content_col);
-        Some(limit.is_some_and(|l| self.max_foldable_line > l))
+        Ok(limit.is_some_and(|l| self.max_foldable_line > l))
     }
 
     fn plain_ok(&self, place: Place, opts: &Options) -> bool {
+        self.plain_refusal(place, opts, true).is_none()
+    }
+
+    /// Why the text cannot be plain at `place`, if it cannot; the schema
+    /// is consulted only when `check_schema`.
+    fn plain_refusal(
+        &self,
+        place: Place,
+        opts: &Options,
+        check_schema: bool,
+    ) -> Option<StyleRefusal> {
+        if self.has_escape {
+            return Some(StyleRefusal::NeedsEscape);
+        }
+        if self.has_lf {
+            return Some(StyleRefusal::LineBreak);
+        }
         let flow = matches!(place, Place::Flow { .. });
         // Where `---` / `...` could be read as a document marker. Inside a
         // flow collection that is the document root nothing starts a line,
@@ -586,11 +614,13 @@ impl Profile {
         } else {
             self.grammar_block
         };
-        !flow_tail
-            && !flow_question
-            && grammar
-            && !(at_line_start && self.is_document_marker())
-            && !self.ambiguous(opts)
+        if flow_tail || flow_question || !grammar || (at_line_start && self.is_document_marker()) {
+            return Some(StyleRefusal::PlainSyntax);
+        }
+        if check_schema && self.ambiguous(opts) {
+            return Some(StyleRefusal::Resolves);
+        }
+        None
     }
 
     /// The number of line breaks at the end.
@@ -646,24 +676,68 @@ pub(crate) fn resolve_style(
     requested: ScalarStyle,
     opts: &Options,
 ) -> Style {
-    let honoured = match requested {
-        ScalarStyle::Plain => p.plain_ok(place, opts).then_some(Style::Plain),
-        ScalarStyle::SingleQuoted => (!p.has_escape && !p.has_lf).then_some(Style::Single),
-        ScalarStyle::DoubleQuoted => Some(Style::Double),
-        ScalarStyle::Literal | ScalarStyle::Folded => {
-            if !p.has_escape && p.block_fit(place, opts).is_some() {
-                Some(if requested == ScalarStyle::Literal {
-                    Style::Literal
-                } else {
-                    Style::Folded
-                })
+    match request_style(p, place, requested, true, opts) {
+        Ok(Some(style)) => style,
+        _ => choose_style(p, place, opts),
+    }
+}
+
+/// The requested style when it can be written at `place` and read back as
+/// the same text (`Ok(None)` for [`ScalarStyle::Any`]), or why it cannot.
+/// `check_schema`: refuse plain text that the schema resolves to another
+/// type.
+pub(crate) fn request_style(
+    p: &Profile,
+    place: Place,
+    requested: ScalarStyle,
+    check_schema: bool,
+    opts: &Options,
+) -> Result<Option<Style>, StyleRefusal> {
+    match requested {
+        ScalarStyle::Plain => match p.plain_refusal(place, opts, check_schema) {
+            None => Ok(Some(Style::Plain)),
+            Some(r) => Err(r),
+        },
+        ScalarStyle::SingleQuoted => {
+            if p.has_escape {
+                Err(StyleRefusal::NeedsEscape)
+            } else if p.has_lf {
+                Err(StyleRefusal::LineBreak)
             } else {
-                None
+                Ok(Some(Style::Single))
             }
         }
-        _ => None,
-    };
-    honoured.unwrap_or_else(|| choose_style(p, place, opts))
+        ScalarStyle::DoubleQuoted => Ok(Some(Style::Double)),
+        ScalarStyle::Literal | ScalarStyle::Folded => {
+            if !matches!(place, Place::Block { .. }) {
+                return Err(StyleRefusal::BlockContext);
+            }
+            if p.has_escape {
+                return Err(StyleRefusal::NeedsEscape);
+            }
+            p.block_refusal(place, opts)?;
+            Ok(Some(if requested == ScalarStyle::Literal {
+                Style::Literal
+            } else {
+                Style::Folded
+            }))
+        }
+        _ => Ok(None),
+    }
+}
+
+/// Whether a block scalar of profile `p` can use `chomping` (§8.1.1.2):
+/// `Some(keep)`, where `keep` asks for `+` on text with exactly one
+/// trailing line break (otherwise the indicator follows from the text),
+/// or `None` when the chomping cannot represent the trailing breaks.
+pub(crate) fn chomping_keep(p: &Profile, chomping: Chomping) -> Option<bool> {
+    match (chomping, p.trailing_lf) {
+        (Chomping::Strip, 0) | (Chomping::Clip, 1) => Some(false),
+        (Chomping::Keep, 1) => Some(true),
+        (Chomping::Keep, n) if n >= 2 => Some(false),
+        (Chomping::Strip | Chomping::Clip | Chomping::Keep, _) => None,
+        _ => Some(false),
+    }
 }
 
 // ------------------------------------------------------------ rendering
@@ -744,6 +818,8 @@ pub(crate) struct RenderJob {
     indicator: usize,
     fold_limit: Option<usize>,
     needs_indicator: bool,
+    /// `+` although the text has only one trailing line break.
+    keep_one: bool,
     line_start: usize,
     line_end: usize,
     end: usize,
@@ -787,6 +863,7 @@ impl RenderJob {
             indicator,
             fold_limit: available_width(opts, content_col),
             needs_indicator: p.first_non_lf() == Some(SPACE),
+            keep_one: false,
             line_start: 0,
             line_end: 0,
             end: 0,
@@ -804,6 +881,13 @@ impl RenderJob {
         }
     }
 
+    /// Writes a block scalar with one trailing line break with keep
+    /// chomping (`+`) instead of clip.
+    pub(crate) fn keep_chomping(mut self) -> RenderJob {
+        self.keep_one = self.trailing == 1;
+        self
+    }
+
     /// Whether it is a block scalar (which ends with its own line break).
     pub(crate) fn is_block(&self) -> bool {
         matches!(self.style, Style::Literal | Style::Folded)
@@ -811,7 +895,8 @@ impl RenderJob {
 
     /// Whether keep chomping (`+`) is used.
     pub(crate) fn keep(&self) -> bool {
-        matches!(self.style, Style::Literal | Style::Folded) && self.trailing >= 2
+        matches!(self.style, Style::Literal | Style::Folded)
+            && (self.trailing >= 2 || self.keep_one)
     }
 
     /// Does at most about `work` units (characters scanned or written),
@@ -873,7 +958,7 @@ impl RenderJob {
                     }
                     match self.trailing {
                         0 => out.push('-')?,
-                        1 => {}
+                        1 if !self.keep_one => {}
                         _ => out.push('+')?,
                     }
                     out.push('\n')?;
@@ -1363,6 +1448,7 @@ pub(crate) mod oracle {
 mod tests {
     use super::oracle::{fold_line, plain_grammar_ok};
     use super::*;
+    use alloc::vec;
 
     fn chars(s: &str) -> Vec<u32> {
         s.chars().map(|c| c as u32).collect()

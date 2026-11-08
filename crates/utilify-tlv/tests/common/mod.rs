@@ -3,6 +3,7 @@
 
 use utilify_tlv::ber::{self, BerOptions, BerTree, Tag};
 use utilify_tlv::fixed::{self, FixedOptions};
+#[cfg(feature = "std")]
 use utilify_tlv::io::{BerReader, FixedReader};
 use utilify_tlv::{Error, ErrorKind};
 
@@ -65,6 +66,7 @@ pub fn root_records(tree: &BerTree<'_>) -> Vec<ber::Record> {
 
 /// Reads the input with `io::BerReader`, one byte per `read`, collecting
 /// every record up to the first error.
+#[cfg(feature = "std")]
 pub fn read_stream(input: &[u8], opts: &BerOptions) -> Result<Vec<ber::Record>, Error> {
     let mut reader = BerReader::new(OneByte(input), opts);
     let mut out = Vec::new();
@@ -76,12 +78,14 @@ pub fn read_stream(input: &[u8], opts: &BerOptions) -> Result<Vec<ber::Record>, 
     Ok(out)
 }
 
+#[cfg(feature = "std")]
 pub fn read_fixed_stream(input: &[u8], opts: &FixedOptions) -> Result<Vec<fixed::Record>, Error> {
     FixedReader::new(OneByte(input), opts).collect()
 }
 
 /// `ber::parse`, cross-checked against `validate`, the lazy walk and the
-/// stream reader (records and first error must agree).
+/// stream reader (records and first error must agree; the stream reader
+/// only with the `std` feature).
 pub fn parse_ber<'a>(input: &'a [u8], opts: &BerOptions) -> Result<BerTree<'a>, Error> {
     let tree = ber::parse(input, opts);
     assert_eq!(
@@ -92,6 +96,7 @@ pub fn parse_ber<'a>(input: &'a [u8], opts: &BerOptions) -> Result<BerTree<'a>, 
         lazy_walk(input, opts),
         tree.as_ref().map(tree_shape).map_err(Clone::clone)
     );
+    #[cfg(feature = "std")]
     assert_eq!(
         read_stream(input, opts),
         tree.as_ref().map(root_records).map_err(Clone::clone)
@@ -99,9 +104,11 @@ pub fn parse_ber<'a>(input: &'a [u8], opts: &BerOptions) -> Result<BerTree<'a>, 
     tree
 }
 
-/// `fixed::parse`, cross-checked against the stream reader.
+/// `fixed::parse`, cross-checked against the stream reader (with the `std`
+/// feature).
 pub fn parse_fixed<'a>(input: &'a [u8], opts: &FixedOptions) -> Result<Vec<fixed::Tlv<'a>>, Error> {
     let r = fixed::parse(input, opts);
+    #[cfg(feature = "std")]
     assert_eq!(
         read_fixed_stream(input, opts),
         r.as_ref()

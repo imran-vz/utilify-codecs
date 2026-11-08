@@ -48,6 +48,7 @@ assert_eq!(seq.children()[1].value(), Some(Value::Boolean(true)));
 | `Value`, `Integer`, `BitString`, `Oid`, `Real`, `CharString`, `StringType`, `Time`, `TimeFields` | typed universal values, borrowed when decoded, owned when built |
 | `serde::{to_vec, from_slice, from_reader, to_writer, …}` | serde data format (mapping in the module docs) |
 | `dump`, `dump_to`, `dump_bytes`, `DumpOptions` | the text dump |
+| `RawWalker`, `RawElement`, `is_element_sequence` | lenient structural walk (no content checks) for tools that render encodings themselves; encapsulation test |
 | `Error`, `ErrorKind` | one error type: `kind()`, `offset()`, `reason()` |
 
 ### Streaming
@@ -106,6 +107,40 @@ an RFC-derived table, quoted and escaped strings, times with their parsed
 form (a GeneralizedTime fraction belongs to the last field present, X.680
 46.3), REAL as its contents octets. OID arcs above 1024 bits are shown in
 hex (`Arc::Hex`) so that every conversion stays linear.
+
+### Raw structure
+
+`RawWalker` yields every element in order with its offset, depth, raw
+identifier octets, class, constructed bit, tag number, header length,
+length (definite or indefinite) and contents range. It checks only what
+delimits elements (X.690 8.1): truncation, contents past the end of the
+input or the parent, the reserved `0xFF` length octet, an indefinite
+primitive, a missing end-of-contents and `max_depth`. A BOOLEAN of three
+octets, a non-minimal INTEGER, a padded OID or tag number are just bytes;
+use `Reader` or `parse` to validate. `RawElement::encapsulated` tests
+whether primitive contents (after a BIT STRING's zero unused-bits octet)
+are themselves a complete sequence of elements and walks them with offsets
+in the outer input; `is_element_sequence` does the same test on any bytes.
+`Oid::subidentifiers` gives OID contents as encoded, without the X.690
+8.19.4 split of the first subidentifier.
+
+```rust
+# #[cfg(feature = "alloc")] {
+use utilify_asn1::{Length, RawWalker};
+// OCTET STRING { INTEGER 00 05 }: the INTEGER is not minimal (8.3.2).
+let ber = [0x04, 0x04, 0x02, 0x02, 0x00, 0x05];
+for e in RawWalker::new(&ber).max_depth(32) {
+    let e = e?;
+    println!("{:>4} {:indent$}{:02x?} {:?} {:?}", e.offset, "", e.identifier, e.length, e.contents, indent = e.depth * 2);
+    if let Some(inner) = e.encapsulated() {
+        let inner: Vec<_> = inner.collect::<Result<_, _>>()?;
+        assert_eq!((inner[0].offset, inner[0].depth), (2, 1));
+        assert_eq!(inner[0].length, Length::Definite(2));
+    }
+}
+# }
+# Ok::<(), utilify_asn1::Error>(())
+```
 
 ## Features
 
@@ -188,6 +223,7 @@ or an ISO 2022 interpreter, which this crate does not have:
 | `max_buffered_len` | 1 MiB | streaming readers: primitives delivered whole or validated, and SET components retained for the order check (memory ≈ 2 × this) |
 | REAL and time contents | 64 KiB | REAL, UTCTime and GeneralizedTime are checked in one pass, so their contents are limited; all other contents are validated incrementally, at most 64 KiB per decoder step (async readers yield in between) |
 | serde `Oid` / `Time` contents | 64 KiB | the serializer validates and stages these until their payload is complete |
+| `RawWalker::max_depth` | 100 | nesting in the lenient walker (one frame per open element; the end of an indefinite length is found by a forward scan that visits each byte once) |
 | `max_element_len` | 16 MiB | `read_element`, `StreamReader::read_element` (sync and async), `ElementCodec` frames (decoding and encoding), `serde::from_reader` |
 
 `EncodeOptions::max_depth` (100) bounds the encoder and serializer, and

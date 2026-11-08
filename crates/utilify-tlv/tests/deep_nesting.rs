@@ -2,6 +2,7 @@
 #![allow(clippy::unwrap_used)]
 
 use utilify_tlv::ber::{self, BerOptions, BerWriter, Tag, encode_length_into};
+#[cfg(feature = "std")]
 use utilify_tlv::io::BerReader;
 
 /// `levels` nested constructed objects (tag A0) around an empty primitive (04 00),
@@ -46,18 +47,21 @@ fn default_depth_limit_on_small_stack() {
         // The other entry points check nesting the same way.
         assert!(ber::validate(&data, &BerOptions::default()).is_ok());
         assert!(ber::validate(&nested(64), &BerOptions::default()).is_err());
-        let rec = BerReader::new(&data[..], &BerOptions::default())
-            .read_record()
-            .unwrap()
-            .unwrap();
-        assert_eq!(rec.to_vec(), data);
-        let err = BerReader::new(&nested(64)[..], &BerOptions::default())
-            .read_record()
-            .unwrap_err();
-        assert!(matches!(
-            err.kind(),
-            utilify_tlv::ErrorKind::DepthLimit { limit: 64 }
-        ));
+        #[cfg(feature = "std")]
+        {
+            let rec = BerReader::new(&data[..], &BerOptions::default())
+                .read_record()
+                .unwrap()
+                .unwrap();
+            assert_eq!(rec.to_vec(), data);
+            let err = BerReader::new(&nested(64)[..], &BerOptions::default())
+                .read_record()
+                .unwrap_err();
+            assert!(matches!(
+                err.kind(),
+                utilify_tlv::ErrorKind::DepthLimit { limit: 64 }
+            ));
+        }
     });
 }
 
@@ -78,9 +82,12 @@ fn very_deep_tree_with_raised_limit_on_small_stack() {
         drop(tree);
         let opts = BerOptions::default().max_depth(levels + 1);
         assert!(ber::validate(&data, &opts).is_ok());
-        let mut reader = BerReader::new(&data[..], &opts);
-        assert_eq!(reader.read_record().unwrap().unwrap().to_vec(), data);
-        assert!(reader.read_record().unwrap().is_none());
+        #[cfg(feature = "std")]
+        {
+            let mut reader = BerReader::new(&data[..], &opts);
+            assert_eq!(reader.read_record().unwrap().unwrap().to_vec(), data);
+            assert!(reader.read_record().unwrap().is_none());
+        }
         // The lazy API descends without recursion too.
         let mut t = ber::iter(&data, &opts).next().unwrap().unwrap();
         for _ in 0..levels {

@@ -5,7 +5,50 @@ All notable changes to this crate are documented here. The format follows
 
 ## [Unreleased] - 0.1.0
 
-### Added
+### Added (separator strings, lone empty fields)
+
+- Field delimiters and record terminators of several characters:
+  `ReadOptions::delimiter_str` and `terminator_str` (any length; getters
+  `delimiter_string`, `terminator_string`), `WriteOptions::delimiter_str`
+  and `line_ending_str` (at most `WriteOptions::MAX_SEPARATOR_LEN`, 32
+  bytes, so `WriteOptions` stays `Copy`; getters `delimiter_string`,
+  `line_ending_string`). Outside quotes a field or record ends where the
+  first complete separator starts; the writer quotes a field holding a
+  separator, a control character of one, or the start of one the next
+  separator could complete (documented under `QuoteStyle::Necessary`).
+  One-character strings, and `"\r\n"` / `"\n"`, are the existing
+  single-character options. Every reader shares the matcher (an
+  Aho–Corasick automaton over the two strings), so chunking still does
+  not matter; `CsvCodec::new` accepts equal terminator strings.
+- `WriteOptions::quote_lone_empty_field` (on by default, as before): off
+  writes a record of one empty field as an empty line instead of `""`
+  (with `QuoteStyle::Necessary` and a final line ending).
+- Tests (`tests/separator_strings.rs`: the reading rule against a
+  reference splitter, chunking, write → read round trips, quoting cases,
+  validation, codec, async) and the `separators` fuzz target.
+
+### Added (terminator sets)
+
+- `ReadOptions::terminators(&[char])` and `terminator_strs(&[&str])`:
+  any of several characters (and strings) ends a record outside quotes;
+  getters `terminator_set_chars` and `terminator_set_strings`. Each
+  terminator ends one record, so two in a row give an empty record,
+  except CR LF when the set holds both CR and LF (one break, as with
+  `Terminator::Any`). Validated like delimiters (no overlap with the
+  delimiters, quote or comment character; no member containing
+  another). Sets of one member, or of CR and LF, equal the existing
+  single-terminator options. `CsvCodec::new` accepts a writer line
+  ending that is a member of the set.
+- The separator-string automaton takes any number of strings.
+- Tests (`tests/terminator_sets.rs`: the reading rule against a
+  reference splitter, chunking, equivalence with `Terminator::Any`,
+  validation, codec, async) and the `terminator_sets` fuzz target.
+
+### Changed (separator strings)
+
+- `ReadOptions` implements `PartialEq`, `Eq` and `Hash` by hand (a
+  terminator string replaced by `terminator` is ignored); the reader's
+  plain-data fast path tests one bitmap per byte.
 
 - A general-purpose RFC 4180 library around one push-based state machine
   shared by every reader, which never looks ahead (chunk boundaries may

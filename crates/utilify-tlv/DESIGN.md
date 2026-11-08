@@ -14,14 +14,30 @@ Specifications:
   octets), §8.1.5 (end-of-contents); X.680 §8.6 (universal tag 0 reserved).
 - Fixed-size TLV has no single specification: it is the family of
   "type, length, value" encodings with fixed-width fields used by many
-  protocols. The options cover the real variation: field widths of 1-8 bytes,
-  byte order, and whether the length counts the header (RFC 2865 §5 RADIUS
-  attributes, RFC 1661 §6 PPP configuration options) or only the value
-  (IEEE 802.11 elements, most proprietary formats).
+  protocols. The options cover the real variation: field widths (a tag of 0
+  to 32 bytes, where 0 means length-value records, and a length of 1 to 32
+  bytes), byte order, a fixed-size or BER (X.690 §8.1.3 definite form)
+  length field after the tag, and whether the length counts the header
+  (RFC 2865 §5 RADIUS attributes, RFC 1661 §6 PPP configuration options) or
+  only the value (IEEE 802.11 elements, most proprietary formats).
+- Fields wider than 8 bytes: tags and lengths are `u64` (a `u128` or byte
+  array would complicate every record type for no known format), so a
+  wider field is read as an integer whose extra most-significant bytes must
+  be zero; otherwise `TagOverflow` / `LengthOverflow`. Encoders pad with
+  zeros. The width cap of 32 bytes keeps `HeaderBytes` fixed-size (64
+  bytes); wider fields could only add zeros, and no known format uses
+  them, so the cap stays even though BER lengths now go further.
+- A BER length after a fixed-size tag allows up to 126 subsequent bytes
+  (X.690 §8.1.3.5), like `BerOptions::max_length_bytes`: `length_size` is
+  then validated against `ber::MAX_LENGTH_BYTES`, not `MAX_FIELD_SIZE`.
+  The framer's header buffer is 32 + 1 + 126 = 159 bytes (was 65);
+  `HeaderBytes` is unchanged because encoders write the minimal form
+  (at most 9 length bytes). A BER length cannot be combined with `length_includes_header`
+  (its size would depend on itself, and no format does this).
 
 Covered: the whole BER-TLV profile of ISO/IEC 7816-4 and EMV (tags of any
-class with one to four bytes, short and long definite lengths of up to eight
-subsequent bytes, constructed objects to a bounded depth, both padding
+class with one to four bytes, short and long definite lengths of up to 126
+subsequent bytes (X.690 §8.1.3.5; values up to `u64::MAX`), constructed objects to a bounded depth, both padding
 regimes), strict by default with named relaxations; fixed-size TLV parsing
 and encoding; streaming over `std::io`, tokio, futures-io and `tokio-util`.
 
@@ -65,6 +81,13 @@ root.
   tags `71`, `72`, `86`; on for EMV, whose `max_length_bytes` is 2).
 - `encode_length(len) -> LengthBytes`, `TagBytes`, `LengthBytes`
   (`AsRef<[u8]>`, `Deref`), and with `alloc` `encode_length_into`.
+- `decode_length(input, &opts) -> Result<(Length, usize)>`: one length
+  field on its own, with `max_length_bytes` and `require_minimal_length`.
+  `Length` is `Definite(u64)` or `Indefinite` (exhaustive: X.690 has no
+  other form); the indefinite form is a value, not an error, so callers
+  with full BER can handle it, while the TLV parsers keep rejecting it.
+  `Length::to_bytes`, `Length::definite`. The parsers and the fixed-size
+  BER length mode share the same sans-IO length decoder.
 - Zero-copy borrowing parser: `iter(input, &opts) -> Iter<'a>`, an iterator
   of `Result<Tlv<'a>>` over sibling objects. `Tlv<'a>`: `tag`, `value`,
   `raw`, `offset`, `value_offset`, `length`, `header_len`, `depth`,
@@ -87,11 +110,15 @@ root.
 
 ### `fixed`
 
-- `Endian`, `FixedOptions` (`#[non_exhaustive]`, `const fn` setters:
-  `tag_size`, `length_size`, `endian`, `length_includes_header`,
-  `max_value_len`).
+- `Endian`, `LengthEncoding` (`Fixed`, `Ber`), `MAX_FIELD_SIZE`,
+  `FixedOptions` (`#[non_exhaustive]`, `const fn` setters: `tag_size`,
+  `length_size`, `length_encoding`, `require_minimal_length`, `endian`,
+  `length_includes_header`, `max_value_len`). With `LengthEncoding::Ber`,
+  `length_size` is the most bytes after a long-form first length byte
+  (the role of `BerOptions::max_length_bytes`) and `header_len()` the
+  largest header.
 - Core: `iter(input, &opts) -> Iter<'a>` of `Result<Tlv<'a>>` (`tag`,
-  `tag_bytes`, `value`, `raw`, `offset`, `value_offset`);
+  `tag_bytes`, `value`, `raw`, `offset`, `value_offset`, `header_len`);
   `encode_header(tag, value_len, &opts) -> HeaderBytes`.
 - `alloc`: `parse`, `encode`, `encode_into` (atomic on error), owned
   `Record<V = Vec<u8>>`.
@@ -236,8 +263,18 @@ compact (non-human-readable) serde path.
   8 MiB constructed value of two-byte children: 133 polls of at most
   0.3 ms (was one poll of 23 ms); writing to a pending sink returns from
   its first poll after 0.18 ms without calling the sink (was 22 ms).
-- `max_tag_len` (1-4, default 3) and `max_length_bytes` (1-8, default 4)
-  bound header sizes (13 bytes at most).
+- `max_tag_len` (1-4, default 3) and `max_length_bytes` (1-126, default
+  4) bound header sizes: 131 bytes at most (4 + 1 + 126), 159 for
+  fixed-size TLV with a BER length (32 + 1 + 126). Each sync and async
+  stream reader (`BerReader`, `FixedReader`) holds one such header buffer
+  inline, sized for the maximum whatever the options:
+  131 bytes for BER (was 13) and 159 for fixed (was 65), so a reader
+  grows by about 120 bytes and nothing is allocated per header. The
+  codecs parse headers in place from the read buffer. Lengths decode in
+  one pass over at most 126 bytes, and beyond 8 subsequent bytes the
+  extra leading bytes must be zero (`u64`, else `LengthOverflow`).
+  Encoders always write the minimal form, so their header buffers stay
+  13 bytes (BER) and 64 (`HeaderBytes`).
 - Trees use one node per object (each object has at least two bytes), so
   memory is linear in the input. All work is linear in the input size.
 

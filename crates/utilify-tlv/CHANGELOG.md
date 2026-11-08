@@ -8,6 +8,30 @@ follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `ber::decode_length` and `ber::Length` (`Definite(u64)`, `Indefinite`):
+  decode one BER length field on its own (X.690 §8.1.3), honouring
+  `max_length_bytes` and `require_minimal_length`; the indefinite form
+  `80` is returned as `Length::Indefinite` rather than an error, `FF`
+  (reserved) and over-long forms stay `InvalidLength`. `Length::to_bytes`,
+  `Length::definite`.
+- Fixed-size TLV: `tag_size` 0 for length-value records with no tag field
+  (tag 0).
+- Fixed-size TLV: `FixedOptions::length_encoding` with
+  `LengthEncoding::{Fixed, Ber}`: a BER definite length after a
+  fixed-size tag (ISO/IEC 7816-4 §5.2.2.2), at most `length_size`
+  subsequent bytes; `FixedOptions::require_minimal_length` for DER-style
+  minimal lengths. Encoders write the minimal form.
+- Fixed-size TLV: fields of up to `fixed::MAX_FIELD_SIZE` (32) bytes;
+  values beyond `u64` are `ErrorKind::TagOverflow` (new) or
+  `ErrorKind::LengthOverflow`, leading zero bytes are accepted and
+  written. `fixed::Tlv::header_len`.
+
+- `ber::MAX_LENGTH_BYTES` (126): BER long-form lengths of up to 126
+  subsequent bytes (`81` to `FE`, X.690 §8.1.3.5), for
+  `BerOptions::max_length_bytes` and for `FixedOptions::length_size` with
+  `LengthEncoding::Ber`. Values must fit in `u64`: extra leading bytes
+  must be zero (`LengthOverflow` otherwise), and zero padding is refused
+  with `require_minimal_length`.
 - `BerCodec::max_frame_len` (default `DEFAULT_MAX_FRAME_LEN`, 1 MiB) and
   `ErrorKind::FrameLimit`: the encoded size of a record one codec call
   decodes or encodes; `BerCodec::frame_limit`.
@@ -16,6 +40,15 @@ follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `BerOptions::validate` accepts `max_length_bytes` up to 126 (was 1 to
+  8), and `FixedOptions::validate` accepts a BER `length_size` up to 126
+  (fixed-size fields stay capped at 32). Defaults and presets are
+  unchanged. The stream readers' inline header buffer grows to 131 bytes
+  for BER (was 13) and 159 for fixed-size TLV (was 65).
+- `FixedOptions::validate` accepts `tag_size` 0 and field sizes up to 32
+  (was 1 to 8), and rejects `LengthEncoding::Ber` with
+  `length_includes_header`. `FixedOptions::header_len` is the largest
+  header with a BER length. Defaults are unchanged.
 - Async readers and `write_ber` check the nested objects of a constructed
   value a bounded amount per poll (about 32 Ki objects) and yield between
   steps; `write_ber` finishes the check before writing anything.
@@ -24,6 +57,9 @@ follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `cargo test --no-default-features --features alloc` builds and passes:
+  the integration tests and the README `io` example gate their use of
+  the `std`-only APIs (`io` readers and writers) on the `std` feature.
 - `BerCodec` computes a record's encoded size with checked arithmetic: a
   header declaring a length near `u64::MAX` (possible with
   `max_length_bytes(8)` and `max_value_len(usize::MAX)`) is refused with

@@ -1,6 +1,6 @@
 # utilify-codepages
 
-Legacy code pages by Windows code page number: 149 Windows, OEM/DOS,
+Legacy code pages by Windows code page number: 151 Windows, OEM/DOS,
 ISO 8859, EBCDIC, Mac, CJK, ISO-2022, HZ, ISCII and Unicode encodings, each
 converted with its published mapping (Microsoft's, unicode.org's, ICU's
 dumps of the Windows converters, the RFCs, IS 13194). One-shot conversion
@@ -96,7 +96,7 @@ and the APIs take `&[u8]`, which `Bytes` derefs to.
 | `mac` | 10000, 10004-10007, 10010, 10017, 10021, 10029, 10079, 10081, 10082 |
 | `cjk` | 932, 936, 949, 950, 1361 (Johab), 10001-10003, 10008, 20000-20005 (Taiwan), 20932, 20936, 20949, 51932, 51936, 51949, 54936 (GB18030), 50220-50222 (ISO-2022-JP), 50225 (ISO-2022-KR), 50227 (ISO-2022-CN), 52936 (HZ) |
 | `iscii` | 57002-57011 (IS 13194:1991) |
-| `misc` | 708, 20105-20108 (IA5), 20261 (T.61), 20269 (ISO 6937), 20866 (KOI8-R), 21027, 21866 (KOI8-U), 47451 |
+| `misc` | 708, 895 (IBM Japanese 7-bit Latin), 1133 (IBM Lao), 20105-20108 (IA5), 20261 (T.61), 20269 (ISO 6937), 20866 (KOI8-R), 21027, 21866 (KOI8-U), 47451 |
 
 The tables are compact binary data (about 335 KB in total, of which `cjk`
 is 256 KB), built once per page on first use; disable the families you do
@@ -112,7 +112,7 @@ the page (`ISO-8859-1`, `latin1`, `cp037`, `csIBM500`, `Windows-31J`, ...),
 where IANA names a charset Windows implements with a page (`Shift_JIS`,
 `GB2312`, `KS_C_5601-1987`, `Big5`, `UTF-16`, `UTF-32`) the page Windows
 uses for that name; and `cpN`, `windows-N`, `x-cpN`, plus `ibmN` / `ibm-N`
-for OEM and EBCDIC pages. Windows names win over colliding IANA aliases
+for OEM and EBCDIC pages and the IBM pages 895 and 1133. Windows names win over colliding IANA aliases
 (`ASMO-708` is 708, `csISO2022JP` is 50221). `FromStr` also takes a number.
 
 ## Mappings
@@ -130,7 +130,7 @@ license, and the crate ships a `NOTICE`.
 | 10000, 10006, 10007, 10010, 10029, 10079, 10081, 10082 | unicode.org `VENDORS/APPLE` (controls 0x00-0x1F, 0x7F as stated in the files) |
 | 20866, 21866, 47451 | unicode.org `VENDORS/MISC` (KOI8-R, KOI8-U = RFC 2319, Atari ST) |
 | other Windows-numbered pages (EBCDIC 20xxx/114x/1047/870, 708, 720, 858, 1361, Mac 10001-10005/10008/10017/10021, 20000-20005, 20105-20108, 20261, 20269, 20932, 20936, 20949, 21027, 51932, 51936, 51949) | ICU icu-data `windows-*-2000.ucm`: Windows' own conversion tables. Round-trip (`\|0`) and decode-only (`\|3`) entries; best-fit (`\|1`) entries are not used |
-| 808, 872, 1010, 1132 | ICU icu-data `ibm-*.ucm` (IBM CCSID tables); for 808/872, 0x1A/0x1C/0x7F map to themselves as on every Microsoft OEM page, not IBM's control rotation |
+| 808, 872, 895, 1010, 1132, 1133 | ICU icu-data `ibm-*.ucm` (IBM CCSID tables); for 808/872, 0x1A/0x1C/0x7F map to themselves as on every Microsoft OEM page, not IBM's control rotation. 1132 is IBM's EBCDIC Lao page, 1133 its ASCII-based Lao page (with IBM's one decode-only entry, 0xDF to U+006B). 895 is the number IBM registers for Japanese 7-bit Latin (JIS X 0201 Roman, ISO 646-JP: `¥` at 0x5C, `‾` at 0x7E, nothing above 0x7F); DOS software also called the Czech/Slovak Kamenický set "code page 895", but no registry assigns it that number and there is no authoritative table for it, so Kamenický is not provided |
 | 51932 EUC-JP | ICU `windows-51932-2006.ucm`: JIS X 0208 and SS2 katakana only. As the IANA CP51932 registration states, there is no JIS X 0212 (`0x8F` is rejected). The Windows converter's 4766 decode-only fallbacks outside the EUC-JP code structure (Shift_JIS-range trail bytes such as `D4 53`, and `8E FD`/`8E FE`) are not used: EUC-JP has only 0xA1-0xFE after a JIS X 0208 lead and 0xA1-0xDF after SS2. 20932 has JIS X 0212 in Windows' own two-byte layout (trail byte 0x21-0x7E) from its `.ucm` |
 | 54936 GB18030 | WHATWG Encoding Standard §10.2 (index gb18030, index gb18030 ranges, encoder side table) |
 | 50220, 50221, 50222 | WHATWG Encoding Standard §12.2 (ISO-2022-JP, RFC 1468, index jis0208). 50221 writes halfwidth katakana with `ESC ( I`, 50222 with SO/SI (which its decoder also accepts); 50220 converts them to fullwidth. Unlike the Standard's encoder, U+2212 MINUS SIGN is unencodable (the table has no code for it; the Standard writes U+FF0D, which decodes as U+FF0D). Strict decoding requires the text to end in ASCII (RFC 1468); `Options::accept_unterminated` relaxes that |
@@ -139,7 +139,7 @@ license, and the crate ships a `NOTICE`.
 | 52936 | RFC 1843 (HZ, GB 2312 from 20936) |
 | 57002-57011 | IS 13194:1991 code structure (nukta/halant sequences §6.3, §6.5; ATR script switching Annex E, reset at end of row); ISCII-to-Unicode correspondence from Apple's `DEVANAGA.TXT` ("based on IS 13194:1991"), applied at the same offset in each script's Unicode block where the code point is assigned (UCD 16.0.0); this reproduces Apple's `GUJARATI.TXT` exactly. INV is U+200E as in Apple's tables; EXT (Vedic) sequences have no mapping. The two-byte codes (OM `0xA1 0xE9`, explicit halant `0xE8 0xE8`, ...) are special codes, so the encoder never lets two characters join into one: it writes `U+0901 U+093C` as `0xA1`, ATR + current script (`0xEF 0x40`), `0xE9` |
 | UTF-8, UTF-16, UTF-32 | RFC 3629, RFC 2781, Unicode §3.9 (ill-formed UTF-8 rejected per maximal subpart; no BOM is added or removed) |
-| UTF-7 | RFC 2152: Set D, Set O and SP/TAB/CR/LF written directly (Rules 1-3), `-` omitted only before Set D punctuation, as in the RFC's examples; the decoder rejects other direct bytes (`\`, `~`, NUL and the other controls, bytes ≥ 0x80), shifted sequences with non-zero or excess padding bits, and unpaired surrogates |
+| UTF-7 | RFC 2152: Set D, Set O and SP/TAB/CR/LF written directly (Rules 1-3), `-` omitted only before Set D punctuation, as in the RFC's examples; the decoder rejects other direct bytes (`\`, `~`, NUL and the other controls, bytes ≥ 0x80), shifted sequences with non-zero or excess padding bits, and unpaired surrogates. The text is the sequence of 16-bit units of all shifted sequences (Rule 2: each half of a surrogate pair is "a separate 16 bit quantity"), so a pair split between two sequences with nothing in between (`+2D0-+3gA-`, U+1F600) is decoded as the pair; the encoder keeps a pair in one sequence |
 | US-ASCII | 0x00-0x7F |
 
 ## Rejected input
@@ -169,9 +169,12 @@ sequence at a time, and the same way on every page of a kind:
   byte (1 byte, so a final unpaired surrogate plus odd byte are two errors,
   where WHATWG reports one). UTF-32: each invalid 4-byte unit, and an
   incomplete final unit.
-- UTF-7: in a shifted sequence, an unpaired surrogate is rejected as the
-  base64 characters that carry its 16 bits (2-4 bytes; the next code unit
-  is decoded on its own), and padding that is not zero or is 6 bits or more
+- UTF-7: an unpaired surrogate is rejected as the base64 characters that
+  carry its 16 bits (2-4 bytes; the next code unit is decoded on its own).
+  A high surrogate ending a shifted sequence closed by `-` pairs with a low
+  surrogate starting the sequence right after it; any other character in
+  between, the end of the text, or bad padding in its own sequence leaves
+  it unpaired. Padding that is not zero or is 6 bits or more is rejected
   as the base64 characters carrying those bits; a `+` with no base64
   character after it (other than `+-`) is rejected alone. Direct bytes RFC
   2152 does not allow (`\`, `~`, NUL and the other controls, bytes 0x80 and

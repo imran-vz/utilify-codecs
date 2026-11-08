@@ -1,6 +1,7 @@
 //! Resource contracts: what readers may read, what decoders may allocate,
 //! how much work one async poll does, what writers buffer, and that the
 //! encoder never writes what the decoder rejects.
+#![cfg(feature = "std")]
 #![allow(clippy::unwrap_used, clippy::panic)] // test code
 
 use std::io::{self, Read};

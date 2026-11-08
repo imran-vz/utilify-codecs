@@ -4,6 +4,8 @@ use alloc::boxed::Box;
 use alloc::string::String;
 use core::fmt;
 
+use crate::event::ScalarStyle;
+
 /// What went wrong; see [`Error::kind`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -84,6 +86,16 @@ pub enum ErrorKind {
         /// The configured limit.
         limit: usize,
     },
+    /// A scalar's requested style or chomping cannot be written at its
+    /// place without changing what is read back, and its
+    /// [`StyleMode`](crate::StyleMode) is `Require` or `Trusted`. Nothing
+    /// is written for the event.
+    StyleNotAllowed {
+        /// The requested style.
+        requested: ScalarStyle,
+        /// Why it cannot be used.
+        reason: StyleRefusal,
+    },
     /// The event does not fit where it was emitted (for example a
     /// `MappingEnd` after a key, a `SequenceEnd` closing a mapping, or a
     /// document left without its root node).
@@ -105,6 +117,78 @@ pub enum ErrorKind {
     /// A `Serialize` implementation reported an error
     /// (`serde::ser::Error::custom`).
     Custom,
+}
+
+/// Why a requested scalar style was refused
+/// ([`ErrorKind::StyleNotAllowed`]). YAML 1.2.2 sections in brackets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum StyleRefusal {
+    /// The text holds a character this emitter writes only as a
+    /// double-quoted escape: a non-printable character [§5.1], TAB, NEL,
+    /// NBSP, LS, PS, BOM, `U+FFFE`, `U+FFFF` or a lone surrogate.
+    NeedsEscape,
+    /// Plain or single-quoted was requested for text with a line break;
+    /// this emitter writes those styles on one line (a multi-line flow
+    /// scalar folds its line breaks [§7.3]).
+    LineBreak,
+    /// Not a valid one-line plain scalar at this place [§7.3.3]: empty,
+    /// starts with an indicator or a space, contains `: ` or ` #`, ends
+    /// with `:` or a space, holds a flow indicator inside a flow
+    /// collection; or a document marker where a line starts [§9.1.2]; or
+    /// one of the portability rules for flow collections (a leading `:`,
+    /// any `?`, a trailing ` -` or ` ?`; see the crate documentation).
+    PlainSyntax,
+    /// Plain text that the schema resolves to another type (`true`, `12`,
+    /// `null`; with `Schema::Yaml11Safe` also `yes`, `2001-12-14`, ...)
+    /// [§10.3.2]. Use [`StyleMode::Trusted`](crate::StyleMode::Trusted) to
+    /// write it plain anyway, or a tag.
+    Resolves,
+    /// A literal or folded scalar inside a flow collection or as an
+    /// implicit key, where only flow scalars exist [§7.4, §8.1, §8.2.2].
+    BlockContext,
+    /// A literal or folded scalar for text that is empty or only line
+    /// breaks: clip chomping would drop a lone break, and common parsers
+    /// read lines after an empty block scalar at the root as its content.
+    Empty,
+    /// The text's first non-empty line starts with a space, which needs an
+    /// indentation indicator [§8.1.1.1], at the document root. There the
+    /// specification (the root node's parent is at indentation -1, §9.1.3
+    /// rule 207) and common parsers (libyaml, saphyr: relative to column
+    /// 0) give the indicator different meanings, so the content would read
+    /// back with one leading space more or less depending on the parser.
+    RootIndentationIndicator,
+    /// The text needs an indentation indicator [§8.1.1.1], which is one
+    /// digit, but the indentation width is above 9.
+    IndentationIndicatorRange,
+    /// The requested [`Chomping`](crate::Chomping) cannot represent the
+    /// text's trailing line breaks [§8.1.1.2].
+    Chomping,
+    /// A quoted or block style for a null, boolean or number, which would
+    /// then read back as a string. Emit the text as a string scalar (with a
+    /// tag if needed) instead.
+    NotAString,
+}
+
+impl fmt::Display for StyleRefusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            StyleRefusal::NeedsEscape => "the text needs escapes (double quotes only)",
+            StyleRefusal::LineBreak => "the text has a line break",
+            StyleRefusal::PlainSyntax => "the text is not a valid plain scalar here",
+            StyleRefusal::Resolves => "the plain text would resolve to a non-string",
+            StyleRefusal::BlockContext => "block scalars are not allowed here",
+            StyleRefusal::Empty => "the text is empty or only line breaks",
+            StyleRefusal::RootIndentationIndicator => {
+                "the text needs an indentation indicator, which parsers read differently at the document root"
+            }
+            StyleRefusal::IndentationIndicatorRange => {
+                "the text needs an indentation indicator, which is one digit, but the indent is above 9"
+            }
+            StyleRefusal::Chomping => "the chomping indicator does not match the trailing line breaks",
+            StyleRefusal::NotAString => "only strings can be quoted or block scalars",
+        })
+    }
 }
 
 /// What the limit of [`ErrorKind::KeyTooLarge`] counts.
@@ -263,6 +347,9 @@ impl fmt::Display for Error {
             }
             ErrorKind::TrackingLimitExceeded { limit } => {
                 write!(f, "tracked keys and anchors exceed {limit} bytes")?;
+            }
+            ErrorKind::StyleNotAllowed { requested, reason } => {
+                write!(f, "style {requested:?} not allowed: {reason}")?;
             }
             ErrorKind::UnexpectedEvent => f.write_str("unexpected event")?,
             ErrorKind::Write => f.write_str("the output sink failed")?,

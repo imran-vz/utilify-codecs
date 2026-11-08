@@ -3,6 +3,39 @@
 All notable changes to this crate are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+
+- Exact scalar styles: `Scalar::style_mode(StyleMode)` with
+  `StyleMode::Prefer` (default, unchanged behaviour), `Require` (the
+  requested style is written exactly or the event fails with
+  `ErrorKind::StyleNotAllowed { requested, reason: StyleRefusal }`) and
+  `Trusted` (also writes plain text the schema would resolve to another
+  type, such as `1.e+21`; grammar and document-marker rules still apply).
+  Under `Require`, plain scalars with a tag other than `!` are not checked
+  against the schema.
+- `Scalar::chomping(Chomping)`: `Auto`, `Strip`, `Clip`, `Keep` for literal
+  and folded scalars (YAML 1.2.2 §8.1.1.2), e.g. `|+` for text ending in a
+  single line break; combinations that would change the text fall back
+  (`Prefer`) or fail with `StyleRefusal::Chomping`.
+- `StyleRefusal` (`NeedsEscape`, `LineBreak`, `PlainSyntax`, `Resolves`,
+  `BlockContext`, `Empty`, `RootIndentationIndicator`,
+  `IndentationIndicatorRange`, `Chomping`, `NotAString`).
+- Duplicate-key detection compares trusted plain keys by their core-schema
+  value (`1` equals `Int(1)`).
+- Tests: `tests/exact_styles.rs` (YAML 1.2.2 Examples 2.19, 2.20, 8.1, 8.2,
+  8.4; every refusal; a property test re-parsing every accepted request);
+  the `events` fuzz target covers style modes and chomping.
+
+### Fixed
+
+- `cargo test --no-default-features --features alloc` (and `serde`
+  without `std`) builds and passes again: unit tests import `vec!` and
+  `format!` from `alloc`, the `std::io` sink tests and the `events` example
+  require `std`, and the README doctests run only with every feature they
+  use (`serde`, `utilify-js-json`, `tokio`). No library changes.
+
 ## 0.1.0 (unreleased)
 
 ### Added

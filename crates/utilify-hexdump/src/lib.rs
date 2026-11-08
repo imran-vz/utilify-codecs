@@ -21,6 +21,8 @@ mod error;
 pub mod hex;
 
 #[cfg(feature = "alloc")]
+mod cp1252;
+#[cfg(feature = "alloc")]
 mod detect;
 #[cfg(feature = "alloc")]
 mod format;
@@ -49,7 +51,9 @@ pub use detect::{detect, detect_with, parse_auto, parse_auto_with};
 #[cfg(feature = "alloc")]
 pub use format::{Dumper, Hexdump};
 #[cfg(feature = "alloc")]
-pub use layout::{CharColumn, Charset, Layout, LineEnding, OffsetFormat, Radix, Squeeze};
+pub use layout::{
+    CharColumn, Charset, Layout, LayoutLimits, LineEnding, OffsetFormat, Radix, Squeeze,
+};
 #[cfg(feature = "alloc")]
 pub use parse::{DumpParser, ParseOptions, Parsed, ParsedLine};
 

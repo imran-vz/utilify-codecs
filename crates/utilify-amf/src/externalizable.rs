@@ -68,7 +68,8 @@ pub enum Part<'a> {
     Bytes(&'a [u8]),
     /// An AMF 3 value. The value itself is available when decoding to
     /// [`amf3::Value`](crate::amf3::Value) and `None` while deserialising
-    /// with serde (which streams values into the target type).
+    /// with serde (which streams values into the target type) and in the
+    /// [`wire`](crate::wire) reader (which builds no values).
     Value(Option<&'a Value>),
 }
 
@@ -81,7 +82,6 @@ pub struct Parts<'a> {
 #[derive(Clone, Copy)]
 enum PartsInner<'a> {
     Decoded(&'a [ExternalPart]),
-    #[cfg_attr(not(feature = "serde"), allow(dead_code))]
     Streamed(&'a [Option<&'a [u8]>]),
 }
 
@@ -93,7 +93,6 @@ impl<'a> Parts<'a> {
     }
 
     /// Parts where `None` is a value and `Some` raw bytes.
-    #[cfg(feature = "serde")]
     pub(crate) fn streamed(parts: &'a [Option<&'a [u8]>]) -> Self {
         Parts {
             inner: PartsInner::Streamed(parts),

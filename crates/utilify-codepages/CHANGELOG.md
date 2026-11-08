@@ -7,7 +7,7 @@ All notable changes to this crate are documented here. The format follows
 
 ### Added
 
-- Encoders and decoders for 149 code pages, looked up by Windows code page
+- Encoders and decoders for 151 code pages, looked up by Windows code page
   number: Windows, OEM/DOS, ISO 8859, EBCDIC, Mac, CJK double-byte, Johab,
   the Taiwan pages, GB18030, ISO-2022-JP/KR/CN, HZ, ISCII, KOI8, IA5,
   T.61, ISO 6937, UTF-7/8/16/32 and US-ASCII, with published mappings only
@@ -35,6 +35,16 @@ All notable changes to this crate are documented here. The format follows
 - `Error` (positioned, `#[non_exhaustive]`) with `kind()` / `ErrorKind`,
   `position()`, `code_page()`, `UnknownName`, `core::error::Error`, `Hash`,
   and `From<Error> for std::io::Error`; `Result` alias.
+- Code pages 1133 (IBM Lao, ASCII-based) and 895 (IBM Japanese 7-bit
+  Latin, JIS X 0201 Roman; named by the IANA `JIS_C6220-1969-ro` entry and
+  its aliases, such as `ISO646-JP`), from ICU's IBM tables; `ibmN` /
+  `ibm-N` names them too. The Czech/Slovak Kamenický set, which DOS
+  software also called 895, has no authoritative table and is not provided.
+- UTF-7 decoding of a surrogate pair split between two shifted sequences
+  with nothing in between (`+2D0-+3gA-` is U+1F600): RFC 2152 Rule 2 treats
+  each half as a separate 16-bit quantity, so the pair is decoded in every
+  error mode. A shifted sequence with non-zero padding bits (`+2D3-`) is
+  still ill-formed and does not pair.
 - `no_std` + `alloc` builds (`--no-default-features --features alloc`);
   without `alloc`, lookup only.
 

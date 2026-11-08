@@ -94,8 +94,10 @@ pub mod futures_io;
 pub mod tokio;
 
 pub use emitter::Emitter;
-pub use error::{Error, ErrorKind, KeyMeasure, Result};
-pub use event::{Collection, CollectionStyle, Event, Scalar, ScalarStyle, ScalarValue, Tag};
+pub use error::{Error, ErrorKind, KeyMeasure, Result, StyleRefusal};
+pub use event::{
+    Chomping, Collection, CollectionStyle, Event, Scalar, ScalarStyle, ScalarValue, StyleMode, Tag,
+};
 #[cfg(feature = "std")]
 #[cfg_attr(docsrs, doc(cfg(feature = "std")))]
 pub use io::IoWriter;
@@ -127,6 +129,11 @@ pub use ser::{to_writer, to_writer_with};
 #[cfg_attr(docsrs, doc(cfg(feature = "utilify-js-json")))]
 pub use utilify_js_json::Value;
 
-#[cfg(all(doctest, feature = "serde", feature = "utilify-js-json"))]
+#[cfg(all(
+    doctest,
+    feature = "serde",
+    feature = "utilify-js-json",
+    feature = "tokio"
+))]
 #[doc = include_str!("../README.md")]
 struct ReadmeDoctests;

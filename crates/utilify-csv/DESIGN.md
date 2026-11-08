@@ -15,9 +15,9 @@ Comma-Separated Values (CSV) Files* (October 2005):
   encoding through untouched).
 
 The common dialects are opt-in relaxations, each documented with the
-clause it relaxes: other delimiters (one or several), another quote or
-none, other line breaks (any of CR / LF / CRLF, or one custom
-character), ragged records, lenient quotes, control characters, BOM
+clause it relaxes: other delimiters (one or several characters, or one
+string), another quote or none, other line breaks (any of CR / LF /
+CRLF, one custom character, or a string), ragged records, lenient quotes, control characters, BOM
 handling, empty-line skipping, comment lines, ASCII-only fields, and a
 per-record size limit.
 
@@ -94,6 +94,57 @@ extra cost (the old reader rescanned the input on error).
 - Errors end the reader, except `ErrorKind::FieldCount`, which is reported
   for its record and reading continues after it.
 
+### Separator strings
+
+A delimiter or terminator of several characters (`delimiter_str`,
+`terminator_str`) is matched outside quotes by an Aho–Corasick automaton
+over characters, built once per reader. A node keeps up to two edges
+inline (always so for one delimiter string and one terminator string);
+nodes with more (a terminator set's strings sharing a prefix) look them up
+in a shared sorted table, out of line, so the common case pays nothing
+for them. Tokens that may start a separator are held
+(with their positions) instead of being processed; when the automaton
+falls back, the tokens that can no longer be part of a separator go
+through the ordinary state machine as data, in order and at their own
+positions, so errors, spans and limits are as for any other data. The
+reader still never looks ahead, and every reader shares it. Validation
+keeps the strings from containing one another (and the quote and comment
+characters out of them), so at most one separator can start at any point
+and the earliest match to end is the leftmost. The plain-data fast path
+stops at a separator's first byte and while tokens are held.
+
+### Terminator sets
+
+A terminator set (`terminators`, `terminator_strs`) is its own
+terminator mode: its characters go into a `CharSet` (bitmap for ASCII,
+sorted list otherwise) and the plain-data stop bitmap, its strings into
+the separator automaton with the delimiter string. A CR, when the set
+also holds LF, enters the same `CrAny` state as `Terminator::Any`, so CR
+LF is one break and a lone CR waits for the next byte; every other
+terminator ends the record at once, so two in a row give an empty record.
+Validation keeps terminator characters out of the strings and the
+strings from containing one another (checked with the automaton's
+failure links, O(m log m)), so a character is never both a terminator
+and part of a pending string match. Sets of one member, or of CR and LF,
+are normalised to the single-terminator forms by the setters. A set
+always takes the separator path (`sep_token`, which tests its characters
+before the ordinary state machine), so the single-terminator paths run
+the code they ran before: measured on 32 MiB of mixed quoted and
+unquoted fields, throughput is within noise for CRLF, `Any`, a character
+and a terminator string (about 1% more instructions for the string, from
+the generalised automaton). A set of characters reads at about 80% of
+the speed of a single terminator.
+
+The writer matches its strings byte by byte with Knuth–Morris–Pratt
+tables kept in `WriteOptions` (computed by the `const` setters; the
+strings are inline, at most 32 bytes, so `WriteOptions` stays `Copy`).
+Besides a whole separator, a field is quoted when it ends with a proper
+prefix of a separator whose rest begins either separator: the writer does
+not know which one comes next, and the reader would otherwise find a
+separator starting inside the field. Which prefixes do that is
+precomputed as a bitmask per string, so the per-field cost without
+separator strings is unchanged.
+
 ### Writing
 
 `WriterCore` writes one field at a time into a `Vec<u8>`, measuring and
@@ -101,7 +152,9 @@ checking it first (quoting decision, control characters), and enforces
 equal field counts unless `flexible` (RFC 4180 §2 rule 4; the strict
 writer refuses what the strict reader refuses). A lone empty field is
 deferred until the record ends, so the "quote a lone empty field" rule
-works when streaming. `final_line_ending(false)` writes each line ending
+works when streaming; `quote_lone_empty_field(false)` writes it as an
+empty line instead (still quoted without a final line ending, as an
+empty last line would vanish). `final_line_ending(false)` writes each line ending
 before the next record instead of after the last one. `Writer` flushes
 to its `Output` whenever its buffer passes 8 KiB.
 

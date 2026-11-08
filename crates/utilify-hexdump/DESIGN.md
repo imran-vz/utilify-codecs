@@ -11,6 +11,10 @@ byte against the binaries (reference fixtures under `tests/fixtures/`):
 | `hexdump -C` (`-v`, `-s`) | macOS `hexdump(1)` (June 29, 2020): `-C`, `-v`, `-s`, `%_p`, EXAMPLES |
 | `xxd` (`-c`, `-g`, `-u`, `-a`, `-d`, `-o`/`-s`) | macOS `xxd(1)` (xxd 2025-08-24): OPTIONS, EXAMPLES |
 | `od -A x\|o\|d\|n -t x1` (`-v`) | macOS `od(1)` (December 22, 2011): `-A`, `-t`, `-v` |
+| `text2pcap` input | `text2pcap(1)` DESCRIPTION and its example; Wireshark User's Guide D.10 |
+| Wireshark "Copy Bytes as Hex + ASCII Dump" / "…as Hex Dump" | Wireshark User's Guide §6.2 (tables 6.2–6.4) and "The Packet Bytes Pane"; spacing not specified, so detected, not preset |
+| 010 Editor hex text with addresses | 010 Editor manual, Hex Editor Options; the rest assumed, documented on `Layout::editor_010` |
+| `Charset::Windows1252` | Unicode Consortium, `VENDORS/MICSFT/WINDOWS/CP1252.TXT` (table version 2.01), generated into `src/cp1252.rs` by `tools/hexdump/generate-cp1252.mjs` (SHA-256 pinned; notice in `NOTICE`) |
 | plain hex strings | the eleven delimiter styles of `hex::Delimiter`; `%XX` is RFC 3986 §2.1 |
 
 Covered, both directions: every layout above, plus any layout described by
@@ -31,6 +35,16 @@ Out of scope, with reasons:
   `bytes_per_line(30)`): different output models.
 - GNU `od` (its spacing differs from BSD `od`; removed in an earlier round to
   avoid an unverified preset).
+- A Wireshark formatting preset: neither the User's Guide nor any
+  available binary fixes the spacing of its copies (an extra space after
+  the eighth byte appears in the packet bytes pane and, depending on the
+  version, in copies; two or three spaces after the offset), so a preset
+  would be unverified. Detection infers the spacing instead.
+- `text2pcap` beyond one packet of hex offsets and single-spaced bytes
+  (preamble lines, `#` comments, text before the offset, `0x`, `-o oct|dec`
+  offsets except through `with_offset`, several packets, 2- to 4-byte
+  groups): a different input model (a sequence of packets) from a dump of
+  one byte string.
 - Streaming *detection*: detection compares complete readings of the whole
   text (an `od` dump is octal or hex only once a later offset says so), so it
   needs the text in memory. Streams can be detected on a bounded prefix by the
@@ -41,7 +55,8 @@ Out of scope, with reasons:
 ```text
 utilify_hexdump
 ├── Layout, OffsetFormat, CharColumn, Radix, Charset, Squeeze, LineEnding   (alloc)
-│     Layout::{hexdump_canonical, xxd, xxd_with, od}  const presets
+│     Layout::{hexdump_canonical, xxd, xxd_with, od, text2pcap, editor_010}  const presets
+│     Layout::{with_trailing_text, trailing_text}  text after the bytes ignored (text2pcap)
 │     Layout::validate() -> Result<()>
 │     Layout::{format, format_at, format_into, display} -> Result<_>   (validate first)
 │     Layout::{parse, parse_with, parse_into}
@@ -109,6 +124,38 @@ utilify_hexdump
 - Writers finish on `drop` (errors ignored, like `BufWriter`'s flush);
   `finish()` reports errors and returns the inner writer; async writers
   finish in `poll_shutdown`.
+- Character columns: `CharColumn` has a gap (`gap_every`, `gap`) like the
+  hex area's, written between characters only, so Wireshark's
+  `........ ........` is a layout like any other and parsing checks it by
+  re-rendering. `Charset::Windows1252` shows `0x80..=0x9f` from the
+  generated table (UNDEFINED positions and the soft hyphen are the
+  replacement, as in `Latin1`); its characters take up to three UTF-8
+  bytes, which the line-length bound counts. Detection tries the column
+  in each charset (Latin-1 and Windows-1252 only for non-ASCII text, ASCII
+  first) and with and without the gap; the column only verifies, so these
+  candidates never read different bytes and cannot make a text
+  ambiguous. The first line's column is matched with its trailing spaces
+  and tabs and without them, as default parsing ignores them.
+- Detection of offset-prefixed dumps with single-spaced bytes (Wireshark,
+  `text2pcap`, 010 Editor) builds candidate layouts from the text (offset
+  width, case and suffix, the spaces after it, the gap after the eighth
+  byte, the bytes per line from the second offset, the character column's
+  separator from where the first line's characters begin, a final length
+  line) and appends them after the tool presets, so a text the tools read
+  keeps its layout; the ambiguity rule is unchanged (readings compared by
+  bytes and start). The `text2pcap` reading (trailing text ignored) is
+  limited to offsets of at most 6 digits and is not tried when the last
+  data line's text starts with two hex digits, so it never reads an `od`
+  or `hexdump -C` dump, or a hex-looking character column, differently;
+  the property test in `tests/offset_dumps.rs` checks that dumps in these
+  layouts are detected without ambiguity, and `tests/detection_grid.rs`
+  that the other formats are unchanged.
+- `Layout::with_trailing_text` is a layout property, not a parse option:
+  it is what the format is (`text2pcap` ignores the text), so a detected
+  layout parses the text it was detected from with any options. It
+  excludes a character column (`validate`), formats nothing extra, and
+  requires a space or tab before the text; the text is never examined
+  beyond that character, so streamed and in-memory parsing agree.
 - Extension points: `Layout` describes any line-oriented hex layout, and the
   sans-IO `Dumper` / `DumpParser` let other transports (channels, `no_std`
   ring buffers, other runtimes) stream without `std::io`.
@@ -141,6 +188,27 @@ utilify_hexdump
   offsets, 4,096 bytes a line, 62 KiB lines, 16 MiB `max_line_len`;
   valid, wrong, and 8 MiB garbage lines): at most 0.64 MB allocated and
   under 2 ms per poll (before: 88 MiB and 700 ms for one poll).
+- The bytes-per-line and line-length limits are per layout
+  (`LayoutLimits`, set with `Layout::with_limits`), with the constants
+  above as `LayoutLimits::DEFAULT`, so existing callers see no change
+  (the builders still clamp to 4,096, and the same layouts are refused).
+  Raising the default instead was rejected: it would change what
+  `with_bytes_per_line` and `xxd_with` return and accept layouts that are
+  refused today, and raise the documented per-poll overshoot for every
+  caller. A caller opting in pays the per-line costs it chose: a writer
+  keeps O(bytes per line) (the line being filled, the previous one when
+  squeezing), a reader keeps at most 4 × (longest line + 2) bytes of a
+  line, and that one line's parsing is what an async poll may overshoot
+  (about 11 bytes allocated per line byte, measured at 65,536 bytes a
+  line). The setters clamp to `LayoutLimits::MAX` (1 Mi bytes, 16 MiB a
+  line): `max_line_len` already counts every byte of a line with
+  saturating arithmetic, and the ceiling keeps 4 × (`max_line_len` + 2)
+  far inside a 32-bit `usize`; offsets are `u64` and wrap at `u64::MAX`
+  whatever the width, and `MAX_OFFSET_WIDTH` (the renderer's 64-digit
+  buffer) is not configurable. `with_limits` does not re-clamp the width
+  (it cannot recover a width clamped earlier, and silently narrowing would
+  change the dump): set the limits first, and a layout wider than its
+  limits is `InvalidLayout`. Detection keeps to the default limits.
 - Writers: `Dumper`'s adapter path takes no more input per call than the
   8 KiB chunk and the work allowance have left, so a `write` returns at
   most 8 KiB whatever the line width.
@@ -203,10 +271,10 @@ workspace table, all optional.
 | --- | --- |
 | `Layout::parse*`, `parse_auto*`, `decode_any*` | `ParseOptions::max_len` (16 MiB) on decoded length; whole text validated before `*` lines expand; allocation failure is `TooLarge`; detection compares readings without expanding (unchanged) |
 | `DumpParser`, `DumpReader`, async readers | `max_len` (raised as `TooLarge` at the line that crosses it, since a stream cannot be validated ahead); `ParseOptions::max_line_len` (64 KiB, terminator `\n` / `\r\n` excluded, checked before a line is buffered or copied — `DumpParser::parse_line` included; only in-memory parsing is exempt) limits the line; the readers keep only a line's first bytes (what a line of the layout can have), and `*` repeats are generated lazily, so memory is one layout line plus one repeated line whatever `max_len` and `max_line_len` are |
-| `Layout` (checked by every formatter, parser and reader) | `MAX_BYTES_PER_LINE` 4,096 (clamped), `MAX_OFFSET_WIDTH` 64, `MAX_LINE_LEN` 64 KiB (`InvalidLayout`) |
-| `Dumper`, `DumpWriter`, async writers, `Hexdump` | memory O(bytes per line) (≤ `Layout::MAX_BYTES_PER_LINE`); writers encode at most 8 KiB of input per `write` call, so their output buffer is bounded |
+| `Layout` (checked by every formatter, parser and reader) | `MAX_BYTES_PER_LINE` 4,096 (clamped), `MAX_OFFSET_WIDTH` 64, `MAX_LINE_LEN` 64 KiB (`InvalidLayout`); the first and last are the default `LayoutLimits`, configurable per layout up to `LayoutLimits::MAX` (1 Mi bytes, 16 MiB a line) |
+| `Dumper`, `DumpWriter`, async writers, `Hexdump` | memory O(bytes per line) (≤ the layout's `LayoutLimits::max_bytes_per_line`); writers encode at most 8 KiB of input per `write` call, so their output buffer is bounded |
 | `hex::decode*`, `hex::DecoderReader` | output ≤ input / 2; the streaming decoder holds at most 8 KiB plus a 5-byte look-ahead |
-| async adapters (cooperative) | every `poll_*` call stops after 64 KiB of work, each inner call counting at least 256 bytes (≤ 256 inner calls), wakes the task and returns `Pending`, keeping its state; one unit (a text, or one line's parsing, ≤ 4 × (`MAX_LINE_LEN` + 2) bytes examined) may overshoot; `tokio` reads initialise ≤ 8 KiB of an uninitialised buffer |
+| async adapters (cooperative) | every `poll_*` call stops after 64 KiB of work, each inner call counting at least 256 bytes (≤ 256 inner calls), wakes the task and returns `Pending`, keeping its state; one unit (a text, or one line's parsing, ≤ 4 × (the layout's `max_line_len` + 2) bytes examined) may overshoot; `tokio` reads initialise ≤ 8 KiB of an uninitialised buffer |
 | output buffers | grow with validated output: `hex::decode`, `Layout::parse*` and detection reserve nothing from the input's length; `format`/`format_at` reserve at most 64 KiB up front; `format_into` and `decode_into` never grow a caller's buffer ahead of the output |
 
 All work stays linear in input plus output; nothing recurses (the 512 KiB
@@ -257,6 +325,14 @@ stack test is kept).
   16 MiB `max_line_len`; 64-digit offsets render within the budget;
   `bytes_per_line(65536)` writes take ≤ 8 KiB; a tokio read into a
   64 MiB uninitialised buffer initialises ≤ 8 KiB.
+- Layout limits (`tests/limits.rs`, `raised_limits_stay_cooperative`):
+  defaults and clamping unchanged; 65,536-byte lines round-trip through
+  every formatter, parser and reader (sync and async, offsets wrapping);
+  a layout over its limits (or lowered limits) is refused everywhere; the
+  ceiling refuses a 1 Mi-byte line over 16 MiB; a proptest over widths
+  4,097 to 65,536; async polls stay within the budget and line-sized
+  memory. The `layout` fuzz target gives some layouts small limits and
+  checks no line exceeds them.
 - Allocation (counting allocator, `tests/alloc.rs`): invalid 8 MiB texts
   allocate nothing for their claimed output; a squeezed 1 MiB dump
   reserves ≤ 64 KiB; `format_into` leaves a roomy caller buffer's capacity

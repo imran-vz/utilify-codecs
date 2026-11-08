@@ -1,5 +1,6 @@
 //! `std::io` readers and writers, and the `tokio-util` codecs, against the
 //! slice parsers.
+#![cfg(feature = "std")]
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 mod common;
@@ -373,6 +374,19 @@ mod codec {
                 assert_eq!(ber_codec(&data, &[chunk], &opts), want, "{data:02X?}");
             }
         }
+        // The largest header (X.690 §8.1.3.5): a 4-byte tag and `FE` + 126
+        // bytes, 131 bytes in all.
+        let opts = BerOptions::STRICT
+            .max_tag_len(4)
+            .max_length_bytes(ber::MAX_LENGTH_BYTES);
+        let mut data = hex("DF 81 81 01 FE");
+        data.extend(std::iter::repeat_n(0, 125));
+        data.extend([0x01, 0xAA]);
+        let want = ber::parse(&data, &opts).map(|t| common::root_records(&t));
+        assert_eq!(want.as_ref().map(Vec::len), Ok(1));
+        for chunk in [1, 2, 3, 100] {
+            assert_eq!(ber_codec(&data, &[chunk], &opts), want);
+        }
     }
 
     #[test]
@@ -408,7 +422,7 @@ mod codec {
         (
             0usize..6,
             1usize..=4,
-            1usize..=8,
+            prop_oneof![1usize..=9, Just(utilify_tlv::ber::MAX_LENGTH_BYTES)],
             any::<bool>(),
             any::<bool>(),
             prop_oneof![
@@ -473,12 +487,23 @@ mod codec {
         fn fixed_codec_and_reader_agree_with_parse(
             data in prop::collection::vec(any::<u8>(), 0..64),
             chunks in prop::collection::vec(1usize..8, 1..8),
-            ts in 1usize..=3,
+            ts in 0usize..=3,
             ls in 1usize..=3,
             incl in any::<bool>(),
+            ber_length in any::<bool>(),
+            minimal in any::<bool>(),
             mv in prop_oneof![Just(usize::MAX), 0usize..64],
         ) {
-            let opts = FixedOptions::new(ts, ls).length_includes_header(incl).max_value_len(mv);
+            let encoding = if ber_length {
+                fixed::LengthEncoding::Ber
+            } else {
+                fixed::LengthEncoding::Fixed
+            };
+            let opts = FixedOptions::new(ts, ls)
+                .length_includes_header(incl && !ber_length)
+                .length_encoding(encoding)
+                .require_minimal_length(minimal)
+                .max_value_len(mv);
             let want: Result<Vec<fixed::Record>, _> = fixed::parse(&data, &opts)
                 .map(|v| v.iter().map(|t| t.to_record()).collect());
             prop_assert_eq!(&fixed_codec(&data, &chunks, &opts), &want);

@@ -74,6 +74,13 @@ window of bytes (with its absolute offset) and returns either an event or
 | `tokio::StreamReader`, `futures::StreamReader` | async readers | the same |
 | `codec::ElementCodec` | `BytesMut` | bounded by `max_element_len` |
 
+`RawWalker` (`raw.rs`) is separate from the core on purpose: it checks
+only the structure of X.690 8.1, for tools that render malformed input.
+It keeps one frame per open element and finds the end of an indefinite
+length with a forward scan that skips definite-length children by their
+length and records the ends of nested indefinite-length ones, so each byte
+is scanned at most once.
+
 Because the core keeps its own stack, no decoder recurses: nesting is
 bounded by `max_depth` in memory, and the call stack is constant. Tree
 construction, encapsulation detection, re-encoding and the dump are all

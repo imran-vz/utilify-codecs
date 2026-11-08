@@ -56,3 +56,10 @@ path = "fuzz_targets/serde.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "unicode"
+path = "fuzz_targets/unicode.rs"
+test = false
+doc = false
+bench = false

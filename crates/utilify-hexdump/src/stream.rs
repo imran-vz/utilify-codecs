@@ -317,7 +317,7 @@ impl Staged {
 ///
 /// A line is scanned as it arrives, and only its first bytes (what the
 /// parser looks at: as many characters as a line of the layout can have,
-/// at most [`Layout::MAX_LINE_LEN`], four bytes each) are kept, so neither
+/// at most the layout's [`LayoutLimits::max_line_len`](crate::LayoutLimits::max_line_len), four bytes each) are kept, so neither
 /// memory nor the work of parsing it grows with the line's length, which
 /// [`ParseOptions::max_line_len`] still limits.
 #[derive(Clone, Debug)]

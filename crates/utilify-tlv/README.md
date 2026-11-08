@@ -6,9 +6,10 @@ Tag-length-value encodings in safe Rust:
   Annex B, on top of ITU-T X.690 §8.1: multi-byte tags, short and long
   definite lengths, constructed objects, `00`/`FF` padding, strict by
   default with named relaxations for each profile.
-- **Fixed-size TLV** ([`fixed`]): tag and length fields of 1 to 8 bytes,
-  big or little endian, length of the value only or of the whole record
-  (RADIUS, PPP).
+- **Fixed-size TLV** ([`fixed`]): tag fields of 0 (length-value records)
+  to 32 bytes and length fields of 1 to 32 bytes, big or little endian,
+  length of the value only or of the whole record (RADIUS, PPP), or a BER
+  length (X.690 §8.1.3) after a fixed-size tag.
 
 It offers a zero-copy lazy parser that works without `alloc`, a whole-input
 parser into a flat tree, a linear-time writer, record readers over
@@ -100,14 +101,20 @@ assert_eq!(err.to_string(), "object has length 5 but only 1 bytes are available 
   encoding rules (X.680 §8.6); `00 00` is the end-of-contents marker of
   indefinite lengths (X.690 §8.1.5). Such a tag is an error unless the
   byte is consumed as padding.
-- **Lengths.** The indefinite length `80` is always rejected: ISO/IEC
-  7816-4 and EMV use definite lengths only. Non-minimal long forms are BER
+- **Lengths.** The indefinite length `80` is always rejected by the
+  parsers: ISO/IEC 7816-4 and EMV use definite lengths only
+  (`ber::decode_length` reports it as `Length::Indefinite`). Non-minimal long forms are BER
   and accepted unless `require_minimal_length` is set (DER-style).
+  X.690 §8.1.3.5 allows up to 126 subsequent length bytes (`FE`); the
+  presets stop at 4 (ISO/IEC 7816-4) or 2 (EMV), and
+  `max_length_bytes(ber::MAX_LENGTH_BYTES)` accepts every long form.
+  Lengths are `u64`, so beyond 8 subsequent bytes the extra leading bytes
+  must be zero (otherwise `LengthOverflow`).
 
 ## Fixed-size TLV
 
 ```rust
-use utilify_tlv::fixed::{self, Endian, FixedOptions};
+use utilify_tlv::fixed::{self, Endian, FixedOptions, LengthEncoding};
 
 // 2-byte little-endian tag, 2-byte length.
 let opts = FixedOptions::new(2, 2).endian(Endian::Little);
@@ -120,6 +127,41 @@ assert_eq!((rec.tag(), rec.value()), (0x0102, &b"hi"[..]));
 let radius = FixedOptions::new(1, 1).length_includes_header(true);
 let attrs = fixed::parse(&[0x01, 0x06, b'n', b'e', b'm', b'o'], &radius)?;
 assert_eq!(attrs[0].value(), b"nemo");
+
+// 2-byte tag, then a BER length of up to 4 subsequent bytes (`81`..`84`).
+let mixed = FixedOptions::new(2, 4).length_encoding(LengthEncoding::Ber);
+assert_eq!(&*fixed::encode_header(0x0102, 300, &mixed)?, [0x01, 0x02, 0x82, 0x01, 0x2C]);
+
+// Length-value records: no tag field (every tag is 0).
+let lv = fixed::parse(&[0x02, b'h', b'i'], &FixedOptions::new(0, 1))?;
+assert_eq!((lv[0].tag(), lv[0].value()), (0, &b"hi"[..]));
+# Ok::<(), utilify_tlv::Error>(())
+```
+
+- **Field widths.** `tag_size` is 0 to 32 bytes and `length_size` 1 to 32
+  (`fixed::MAX_FIELD_SIZE`). Tags and lengths are `u64`: in a field wider
+  than 8 bytes the extra most-significant bytes must be zero (leading
+  bytes in big endian, trailing in little endian), otherwise decoding
+  fails with `ErrorKind::TagOverflow` or `ErrorKind::LengthOverflow`;
+  encoders write them as zeros.
+- **BER length** (`LengthEncoding::Ber`): the definite form of X.690
+  §8.1.3 / ISO/IEC 7816-4 §5.2.2.2, with `length_size` as the largest
+  number of subsequent bytes (1 to 126, `ber::MAX_LENGTH_BYTES`). `80` (indefinite) is `IndefiniteLength`, `FF`
+  and longer fields `InvalidLength`; non-minimal forms are accepted unless
+  `require_minimal_length` is set; encoders write the minimal form. The
+  byte order applies to the tag only, and `length_includes_header` is not
+  available with it.
+
+A single BER length field can be decoded and encoded on its own. The
+indefinite form is reported as a value, so the caller decides:
+
+```rust
+use utilify_tlv::ber::{self, BerOptions, Length};
+
+assert_eq!(ber::decode_length(&[0x81, 0xC9], &BerOptions::STRICT)?, (Length::Definite(201), 2));
+assert_eq!(ber::decode_length(&[0x80], &BerOptions::STRICT)?, (Length::Indefinite, 1));
+assert!(ber::decode_length(&[0xFF], &BerOptions::STRICT).is_err()); // reserved
+assert_eq!(&*Length::Definite(201).to_bytes(), [0x81, 0xC9]);
 # Ok::<(), utilify_tlv::Error>(())
 ```
 
@@ -132,6 +174,8 @@ buffer values as they arrive (never more than `max_value_len`), and resume
 after `WouldBlock` or a cancelled async call.
 
 ```rust
+# #[cfg(feature = "std")]
+# fn main() -> Result<(), utilify_tlv::Error> {
 use utilify_tlv::ber::{BerOptions, Tag};
 use utilify_tlv::io::{BerReader, write_ber};
 
@@ -141,7 +185,10 @@ for record in BerReader::new(&stream[..], &BerOptions::EMV) {
     let record = record?;
     assert_eq!((record.tag.to_string().as_str(), record.offset), ("9F36", 0));
 }
-# Ok::<(), utilify_tlv::Error>(())
+# Ok(())
+# }
+# #[cfg(not(feature = "std"))]
+# fn main() {} // `io` needs the `std` feature
 ```
 
 The async readers mirror the sync ones name for name
@@ -201,7 +248,8 @@ fixed-size iterator and header encoders.
 | `BerOptions::max_depth` | 64 | every BER entry point (lazy, tree, validate, readers, codec) |
 | `max_value_len` (both option types) | 16 MiB | every entry point, encoders included; bounds reader and codec buffers |
 | `BerOptions::max_tag_len` | 3 bytes (1-4) | tag fields |
-| `BerOptions::max_length_bytes` | 4 (1-8) | long-form length fields |
+| `BerOptions::max_length_bytes` | 4 (1-126) | long-form length fields, `ber::decode_length` |
+| `FixedOptions::tag_size`, `length_size` | 1, 1 (0-32, 1-32; BER length 1-126) | fixed-size fields; subsequent bytes of a fixed-size BER length |
 | `BerCodec::max_frame_len` | 1 MiB | encoded size of a record decoded or encoded by `BerCodec` (`frame_only`: none) |
 | `BerCodec::max_padding_run` | 64 KiB | padding skipped between records by `BerCodec` |
 
@@ -240,7 +288,8 @@ the input (one tree node per object).
 - ITU-T X.690 (02/2021), §8.1.2 (identifier octets), §8.1.3 (length octets),
   §8.1.5 (end-of-contents); ITU-T X.680 §8.6.
 - Fixed-size TLV: no single specification; the length-includes-header mode
-  follows RFC 2865 §5 (RADIUS attributes) and RFC 1661 §6 (PPP options).
+  follows RFC 2865 §5 (RADIUS attributes) and RFC 1661 §6 (PPP options),
+  the BER length mode X.690 §8.1.3 and ISO/IEC 7816-4 §5.2.2.2.
 
 Out of scope: indefinite lengths and universal-type semantics (full BER/DER
 belongs to an ASN.1 library), EMV / ISO/IEC 7816-6 tag dictionaries,

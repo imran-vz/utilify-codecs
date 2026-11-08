@@ -47,7 +47,7 @@
 //! ```
 
 use crate::ber::{self, BerOptions, Record, Step, Tag};
-use crate::error::{Error, ErrorKind, Field};
+use crate::error::{Error, ErrorKind};
 use crate::fixed::{self, FixedOptions};
 use crate::io::ber_header;
 use bytes::{Buf, BufMut, Bytes, BytesMut};
@@ -439,12 +439,15 @@ impl Decoder for FixedCodec {
 impl FixedCodec {
     fn decode_inner(&mut self, src: &mut BytesMut) -> Result<Option<fixed::Record<Bytes>>, Error> {
         self.opts.validate()?;
-        let hl = self.opts.header_len();
-        if src.len() < hl {
-            return Ok(None);
-        }
         let pos = self.pos;
-        let (tag, len) = fixed::decode_header(&src[..hl], &self.opts).map_err(|e| e.shift(pos))?;
+        let (tag, hl, len) = match fixed::step(src, &self.opts).map_err(|e| e.shift(pos))? {
+            fixed::Step::Need { .. } => return Ok(None),
+            fixed::Step::Done {
+                tag,
+                header_len,
+                value_len,
+            } => (tag, header_len, value_len),
+        };
         let have = src.len() - hl;
         if have < len {
             return Ok(None);
@@ -471,19 +474,19 @@ impl FixedCodec {
             return Ok(None);
         }
         let pos = self.pos;
-        let hl = self.opts.header_len();
-        if src.len() < hl {
-            let field = if src.len() < self.opts.tag_size {
-                Field::Tag
-            } else {
-                Field::Length
-            };
-            return Err(Error::at_u64(
-                ErrorKind::UnexpectedEnd { field },
-                pos + src.len() as u64,
-            ));
-        }
-        let (_, len) = fixed::decode_header(&src[..hl], &self.opts).map_err(|e| e.shift(pos))?;
+        let (hl, len) = match fixed::step(src, &self.opts).map_err(|e| e.shift(pos))? {
+            fixed::Step::Need { field, .. } => {
+                return Err(Error::at_u64(
+                    ErrorKind::UnexpectedEnd { field },
+                    pos + src.len() as u64,
+                ));
+            }
+            fixed::Step::Done {
+                header_len,
+                value_len,
+                ..
+            } => (header_len, value_len),
+        };
         let mut length = len as u64;
         if self.opts.length_includes_header {
             length += hl as u64;

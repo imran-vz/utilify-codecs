@@ -114,10 +114,11 @@ fn ascii_is_preserved_by_ascii_based_pages() {
     for cp in CodePage::all() {
         let n = cp.number();
         let ebcdic = cp.family() == Family::Ebcdic;
-        // ISO 646 national variants, T.61 / ISO 6937, Johab, and CP864's
-        // Arabic percent sign at 0x25; 21027 is EBCDIC-based.
+        // ISO 646 national variants (895 is ISO 646-JP), T.61 / ISO 6937,
+        // Johab, and CP864's Arabic percent sign at 0x25; 21027 is
+        // EBCDIC-based.
         let seven_bit_variant = [
-            1010, 20105, 20106, 20107, 20108, 20261, 20269, 1361, 864, 21027,
+            895, 1010, 20105, 20106, 20107, 20108, 20261, 20269, 1361, 864, 21027,
         ]
         .contains(&n);
         if ebcdic

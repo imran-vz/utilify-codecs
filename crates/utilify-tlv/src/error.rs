@@ -74,12 +74,15 @@ pub enum ErrorKind {
         /// The offending byte.
         byte: u8,
     },
-    /// A BER-TLV length uses the indefinite form `80` (X.690 §8.1.3.6),
-    /// which ISO/IEC 7816-4 and EMV do not allow. Offset: the length byte.
+    /// A BER length field (in BER-TLV, or a fixed-size TLV with
+    /// [`LengthEncoding::Ber`](crate::fixed::LengthEncoding::Ber)) uses the
+    /// indefinite form `80` (X.690 §8.1.3.6), which ISO/IEC 7816-4 and EMV
+    /// do not allow. Offset: the length byte.
     IndefiniteLength,
-    /// The first BER-TLV length byte announces more subsequent bytes than
-    /// allowed (for example `85`..`FF` with the default maximum of 4, or
-    /// `82` for most tags under the EMV length limits).
+    /// The first byte of a BER length field announces more subsequent
+    /// bytes than allowed (for example `85`..`FE` with the default maximum
+    /// of 4, or `82` for most tags under the EMV length limits), or is the
+    /// reserved value `FF` (X.690 §8.1.3.5 c).
     /// Offset: the length byte.
     InvalidLength {
         /// The offending byte.
@@ -88,9 +91,14 @@ pub enum ErrorKind {
     /// A long-form length that could have been shorter, rejected because
     /// minimal lengths were required. Offset: the first length byte.
     NonMinimalLength,
-    /// A length does not fit in `usize` on this platform. Offset: the
-    /// first length byte.
+    /// A length does not fit in `usize` on this platform (BER-TLV), or a
+    /// length field wider than 8 bytes holds a value that does not fit in
+    /// `u64` (fixed-size TLV, [`ber::decode_length`](crate::ber::decode_length)).
+    /// Offset: the first length byte.
     LengthOverflow,
+    /// A fixed-size TLV tag field wider than 8 bytes holds a value that
+    /// does not fit in `u64`. Offset: the first tag byte.
+    TagOverflow,
     /// A fixed-size TLV length that counts the header is smaller than the
     /// header. Offset: the first tag byte.
     LengthTooSmall {
@@ -286,6 +294,7 @@ impl fmt::Display for ErrorKind {
             ErrorKind::InvalidLength { byte } => write!(f, "invalid length byte 0x{byte:02X}"),
             ErrorKind::NonMinimalLength => f.write_str("length is not minimally encoded"),
             ErrorKind::LengthOverflow => f.write_str("length does not fit in memory"),
+            ErrorKind::TagOverflow => f.write_str("tag does not fit in 64 bits"),
             ErrorKind::LengthTooSmall { length, header } => write!(
                 f,
                 "length {length} is smaller than the {header}-byte header it includes"

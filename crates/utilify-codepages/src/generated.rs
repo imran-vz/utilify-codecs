@@ -56,6 +56,8 @@ static C872: Cache = Cache::new();
 static C874: Cache = Cache::new();
 #[cfg(feature = "ebcdic")]
 static C875: Cache = Cache::new();
+#[cfg(feature = "misc")]
+static C895: Cache = Cache::new();
 #[cfg(feature = "cjk")]
 static C932: Cache = Cache::new();
 #[cfg(feature = "cjk")]
@@ -72,6 +74,8 @@ static C1026: Cache = Cache::new();
 static C1047: Cache = Cache::new();
 #[cfg(feature = "ebcdic")]
 static C1132: Cache = Cache::new();
+#[cfg(feature = "misc")]
+static C1133: Cache = Cache::new();
 #[cfg(feature = "ebcdic")]
 static C1140: Cache = Cache::new();
 #[cfg(feature = "ebcdic")]
@@ -601,6 +605,23 @@ pub(crate) static PAGES: &[PageDef] = &[
         cache: &C875,
         names: &["cp875"],
     },
+    #[cfg(feature = "misc")]
+    PageDef {
+        number: 895,
+        name: "IBM Japanese 7-bit Latin (JIS X 0201 Roman)",
+        family: Family::Misc,
+        kind: Kind::Table,
+        spec: Some(include_bytes!("data/spec/895.bin")),
+        base: None,
+        cache: &C895,
+        names: &[
+            "JIS_C6220-1969-ro",
+            "iso-ir-14",
+            "jp",
+            "ISO646-JP",
+            "csISO14JISC6220ro",
+        ],
+    },
     #[cfg(feature = "cjk")]
     PageDef {
         number: 932,
@@ -708,6 +729,17 @@ pub(crate) static PAGES: &[PageDef] = &[
         spec: Some(include_bytes!("data/spec/1132.bin")),
         base: None,
         cache: &C1132,
+        names: &[],
+    },
+    #[cfg(feature = "misc")]
+    PageDef {
+        number: 1133,
+        name: "IBM Lao (ASCII-based)",
+        family: Family::Misc,
+        kind: Kind::Table,
+        spec: Some(include_bytes!("data/spec/1133.bin")),
+        base: None,
+        cache: &C1133,
         names: &[],
     },
     #[cfg(feature = "ebcdic")]
@@ -2437,6 +2469,8 @@ pub(crate) static NAMES: &[(&str, u16)] = &[
     ("csibm905", 20905),
     #[cfg(feature = "misc")]
     ("csiso103t618bit", 20261),
+    #[cfg(feature = "misc")]
+    ("csiso14jisc6220ro", 895),
     #[cfg(feature = "cjk")]
     ("csiso2022cn", 50227),
     #[cfg(feature = "cjk")]
@@ -2788,6 +2822,8 @@ pub(crate) static NAMES: &[(&str, u16)] = &[
     ("iso-ir-127", 28596),
     #[cfg(feature = "iso8859")]
     ("iso-ir-138", 28598),
+    #[cfg(feature = "misc")]
+    ("iso-ir-14", 895),
     #[cfg(feature = "iso8859")]
     ("iso-ir-144", 28595),
     #[cfg(feature = "iso8859")]
@@ -2801,6 +2837,8 @@ pub(crate) static NAMES: &[(&str, u16)] = &[
     #[cfg(feature = "iso8859")]
     ("iso-ir-226", 28606),
     ("iso-ir-6", 20127),
+    #[cfg(feature = "misc")]
+    ("iso646-jp", 895),
     ("iso646-us", 20127),
     ("iso_646.irv:1991", 20127),
     #[cfg(feature = "iso8859")]
@@ -2853,8 +2891,12 @@ pub(crate) static NAMES: &[(&str, u16)] = &[
     ("iso_8859-9", 28599),
     #[cfg(feature = "iso8859")]
     ("iso_8859-9:1989", 28599),
+    #[cfg(feature = "misc")]
+    ("jis_c6220-1969-ro", 895),
     #[cfg(feature = "cjk")]
     ("johab", 1361),
+    #[cfg(feature = "misc")]
+    ("jp", 895),
     #[cfg(feature = "misc")]
     ("koi8-r", 20866),
     #[cfg(feature = "misc")]

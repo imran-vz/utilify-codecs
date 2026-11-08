@@ -5,6 +5,21 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `RawWalker` and `RawElement`: a lenient, non-validating walk over the
+  TLV structure of any BER/CER/DER input, yielding each element's offset,
+  depth, raw identifier octets, class, constructed bit, tag number (`None`
+  above `u64`), header length, length and contents range. Only structural
+  problems (X.690 8.1: truncation, contents past the end or the parent, the
+  `0xFF` length octet, indefinite primitives, missing end-of-contents) and
+  `max_depth` fail, with their offset. Iterative and linear.
+- `RawElement::encapsulated` and `is_element_sequence`: test whether
+  primitive contents (BIT STRING after a zero unused-bits octet) are a
+  complete sequence of elements, with the same leniency.
+- `Oid::subidentifiers`: OID contents as encoded, without the 8.19.4 split
+  of the first subidentifier.
+
 ### Fixed (library review round 11)
 
 - CER accepts a BIT STRING whose last fragment holds only the unused-bits

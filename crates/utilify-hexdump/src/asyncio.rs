@@ -15,7 +15,8 @@ macro_rules! async_notes {
          reader parses a completed line in the poll that completes it \
          (work in proportion to the layout's line length, not to the \
          input's: at most the layout's longest line plus two characters, \
-         four bytes each, about 4 × `Layout::MAX_LINE_LEN`, so a poll can \
+         four bytes each, about 4 × the layout's `LayoutLimits::max_line_len`, \
+         256 KiB by default, so a poll can \
          overshoot its budget by that one line's work). A `tokio` read \
          initialises at most 8 KiB of an uninitialised `ReadBuf`.\n\n\
          **Cancel safety:** all progress (pending output, decoder state) is \

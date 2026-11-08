@@ -91,7 +91,8 @@ macro_rules! async_io {
         /// duplicates nothing, and the next call carries on with the same
         /// record.
         ///
-        /// With [`Terminator::Any`](crate::Terminator::Any), a record
+        /// With [`Terminator::Any`](crate::Terminator::Any) (or a terminator
+        /// set holding CR and LF), a record
         /// ending in a lone CR is returned once the next byte arrives or
         /// the input ends (the reader waits to see whether an LF follows):
         /// on a live stream it stays pending until then. Use

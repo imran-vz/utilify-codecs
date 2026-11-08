@@ -147,6 +147,11 @@ fn number_forms() {
     assert_eq!(n("ibm500"), Some(500));
     assert_eq!(n("IBM-1026"), Some(1026));
     assert_eq!(n("ibm1252"), None, "ibmN is for OEM and EBCDIC pages");
+    assert_eq!(n("ibm-1133"), Some(1133));
+    assert_eq!(n("IBM895"), Some(895));
+    assert_eq!(n("ibm20866"), None);
+    assert_eq!(n("ISO646-JP"), Some(895));
+    assert_eq!(n("csISO14JISC6220ro"), Some(895));
     assert_eq!(n("cp99999"), None);
     assert_eq!(n("cp"), None);
     assert_eq!(n("  utf-8\t"), Some(65001));

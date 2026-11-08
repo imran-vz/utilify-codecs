@@ -50,7 +50,8 @@ pub const fn default_write_options() -> WriteOptions {
 /// any iterable of fields (`&StringRecord`, `&ByteRecord`, `Vec<String>`,
 /// `[&str; N]`, …).
 ///
-/// With [`Terminator::Any`], a record ending in a lone CR is not complete
+/// With [`Terminator::Any`] (or a terminator set holding CR and LF), a
+/// record ending in a lone CR is not complete
 /// until the next byte arrives (to see whether it is an LF): `decode`
 /// returns `Ok(None)` until then, and `decode_eof` returns the record at
 /// the end of the stream. Use [`Terminator::CrLf`] or a custom terminator
@@ -122,7 +123,11 @@ impl CsvCodec {
     /// validated, and they must agree on framing: the writer's line ending
     /// must end a record for the reader (CRLF for [`Terminator::CrLf`]; CRLF
     /// or LF for [`Terminator::Any`]; the same character for
-    /// [`Terminator::Char`]), and [`final_line_ending`](WriteOptions::final_line_ending)
+    /// [`Terminator::Char`]; the same string for a
+    /// [`ReadOptions::terminator_str`]; for a
+    /// [terminator set](ReadOptions#terminator-sets), one of its members,
+    /// CRLF being CR and LF together or the string `"\r\n"`, and a lone CR
+    /// only without LF), and [`final_line_ending`](WriteOptions::final_line_ending)
     /// must be on; otherwise [`ErrorKind::InvalidOptions`].
     pub fn new(read: &ReadOptions, write: &WriteOptions) -> Result<CsvCodec> {
         read.validate()?;
@@ -132,11 +137,30 @@ impl CsvCodec {
                 "a codec's records must end with a line ending",
             ));
         }
-        let ok = match (write.record_line_ending(), read.record_terminator()) {
-            (LineEnding::CrLf, Terminator::CrLf | Terminator::Any) => true,
-            (LineEnding::Lf, Terminator::Any) => true,
-            (LineEnding::Char(w), Terminator::Char(r)) => w == r,
-            _ => false,
+        let set_chars = read.terminator_set_chars();
+        let set_strs = read.terminator_set_strings();
+        let in_set = |c: char| set_chars.contains(&c);
+        let ok = if !set_chars.is_empty() || !set_strs.is_empty() {
+            match (write.line_ending_is_string(), write.record_line_ending()) {
+                (Some(w), _) => set_strs.iter().any(|s| s == w),
+                (None, LineEnding::CrLf) => {
+                    (in_set('\r') && in_set('\n')) || set_strs.iter().any(|s| s == "\r\n")
+                }
+                (None, LineEnding::Lf) => in_set('\n'),
+                // A lone CR waits for the next byte when LF is in the set.
+                (None, LineEnding::Char(w)) => in_set(w) && !(w == '\r' && in_set('\n')),
+            }
+        } else {
+            match (write.line_ending_is_string(), read.terminator_string()) {
+                (Some(w), Some(r)) => w == r,
+                (None, None) => match (write.record_line_ending(), read.record_terminator()) {
+                    (LineEnding::CrLf, Terminator::CrLf | Terminator::Any) => true,
+                    (LineEnding::Lf, Terminator::Any) => true,
+                    (LineEnding::Char(w), Terminator::Char(r)) => w == r,
+                    _ => false,
+                },
+                _ => false,
+            }
         };
         if !ok {
             return Err(Error::invalid_options(
@@ -255,7 +279,8 @@ where
 /// example. Parsed so, each frame gives exactly the record the stream's
 /// reader gives.
 ///
-/// With [`Terminator::Any`], a record ending in a lone CR is not complete
+/// With [`Terminator::Any`] (or a terminator set holding CR and LF), a
+/// record ending in a lone CR is not complete
 /// until the next byte arrives (to see whether it is an LF): `decode`
 /// returns `Ok(None)` until then, and `decode_eof` returns the record at
 /// the end of the stream. Use [`Terminator::CrLf`] or a custom terminator

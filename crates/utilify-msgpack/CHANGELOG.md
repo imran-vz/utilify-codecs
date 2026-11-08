@@ -6,6 +6,22 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Wire-level tokens (spec "Formats"): `Format` names every format of the
+  spec's overview table (`from_marker`, `name`, `Display`); `Token` is one
+  object's content (scalar, borrowed payload, or array / map length) with
+  `Token::smallest_format`. `TokenReader` pulls `(Format, Token)` pairs from
+  a slice, checking what `decode` checks with the same `DecodeOptions`,
+  errors and offsets. `TokenWriter` writes tokens in their smallest format
+  (`write`, byte-identical to `encode`) or a caller-chosen one
+  (`write_as`: e.g. a small integer as uint 64 / int 64, a 3-element array
+  as array 16, an extension as ext 8 instead of fixext), with the
+  encoder's UTF-8 and timestamp checks, a depth limit (`max_depth`,
+  default `DEFAULT_MAX_DEPTH`) and element counting (`finish`).
+- `EncodeErrorKind::UnsuitableFormat` and `EncodeErrorKind::Incomplete`.
+- Fuzz target `token`.
+
 ## [0.1.0] - unreleased
 
 ### Added

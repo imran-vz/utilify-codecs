@@ -56,13 +56,15 @@ utilify_yaml_emit
 ├── Event<'a>                     DocumentStart, DocumentEnd, SequenceStart(Collection),
 │                                 SequenceEnd, MappingStart(Collection), MappingEnd,
 │                                 Scalar(Scalar), Alias(&str)
-├── Scalar<'a>, ScalarValue<'a>   null, bool, int (i128/u128), float (f64, f32), number (JSON), str, UTF-16
+├── Scalar<'a>, ScalarValue<'a>   null, bool, int (i128/u128), float (f64, f32), number (JSON), str, UTF-16;
+│                                 style, style_mode (StyleMode), chomping (Chomping)
 ├── Collection<'a>                anchor, tag, CollectionStyle
 ├── Tag<'a>                       local, yaml, verbatim, non-specific
 ├── ScalarStyle, CollectionStyle  style requests (honoured only when lossless)
+├── StyleMode, Chomping           Prefer (fall back) / Require / Trusted (exact or error); block chomping
 ├── Options (+ presets)           YAML_1_2, YAML_1_1_SAFE; const setters and getters
 ├── Schema, QuoteStyle, LoneSurrogates, BytesFormat, EnumFormat
-├── Error, ErrorKind, Result
+├── Error, ErrorKind, Result, StyleRefusal
 ├── IoWriter<W: io::Write>        [std] fmt::Write adapter keeping the io::Error
 ├── Serializer<W>, Compound, to_string(_with), to_string_into,     [serde]
 │   to_fmt(_with), to_vec(_with); to_writer(_with) [serde + std]
@@ -83,6 +85,32 @@ position (plain `true` would not, a literal scalar inside a flow
 collection cannot exist); otherwise the automatic choice is used. Same for
 `CollectionStyle::Block` inside a flow collection. So the round-trip
 guarantee never depends on the caller.
+
+Exact styles (for callers reproducing a given layout): `StyleMode::Require`
+turns the fallback into `ErrorKind::StyleNotAllowed { requested, reason }`
+(the same accepted set, one code path: `scalar::request_style` returns the
+refusal and `resolve_style` falls back on it, so `Prefer` output is
+unchanged and the whole-string oracle test still pins it). Tagged plain
+scalars (any tag but `!`) skip the schema check under `Require`: the tag,
+not resolution, decides their type (§3.3.2). `StyleMode::Trusted` also
+skips it for untagged plain text, for callers who intend a resolved type
+(`1.e+21`); grammar (§7.3.3), document markers (§9.1.2) and the flow
+portability rules still apply, so output always parses and reads back as
+the same text. Duplicate-key detection classifies trusted plain keys by
+their core-schema type (`canon_float` added as the last typed class, then
+`str`); trusted keys over 16 Ki characters that may be numbers fail with
+`KeyTooLarge`, like typed keys. `Chomping` adds `|+` for text with one
+trailing break (the only case where two indicators fit the same text); the
+other combinations are refused, or fall back under `Prefer`.
+
+Root indentation indicators are refused (`RootIndentationIndicator`), not
+offered as an option: by §9.1.3 (rule 207, parent indentation -1) and
+§8.1.1.1, `--- |1` puts content at column 0; libyaml-based parsers and
+saphyr (checked black-box: `--- |1\n  x\n` gives `" x\n"`) count from
+column 0, i.e. content at column 1. Every text then reads back with one
+space more or less depending on the parser, and the yaml-test-suite
+(2022-01-17) has no root case with content to settle it. Writing either
+form would break the crate's guarantee for one group of parsers.
 
 ### serde data model mapping
 
@@ -285,7 +313,8 @@ contain a `.`.
 `LoneSurrogate { unit }`, `InvalidAnchor`, `InvalidTag`, `UndefinedAlias`,
 `DuplicateKey`, `RecursionLimitExceeded { limit }`, `EventTooLarge { limit }`,
 `TrackingLimitExceeded { limit }`, `RenderedTooLarge { limit }`,
-`KeyTooLarge { limit, measure }`,
+`KeyTooLarge { limit, measure }`, `StyleNotAllowed { requested, reason:
+StyleRefusal }`,
 `OutputPending` (std), `UnexpectedEvent`,
 `Write` (a `fmt::Write` sink failed), `Io` (with the `io::Error` as
 `source()`), `Custom` (serde). `Display`, `core::error::Error`, `Clone`,

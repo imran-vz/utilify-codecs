@@ -1,13 +1,15 @@
 #![no_main]
 //! Any layout built from the input: one that validates writes dumps its
 //! parser reads back (default and strict options, in memory and streamed);
-//! one that does not is refused by every formatting entry point.
+//! one that does not is refused by every formatting entry point. Some
+//! layouts get small `LayoutLimits`: no line of a dump is then longer than
+//! the limit.
 use std::io::Read;
 
 use libfuzzer_sys::fuzz_target;
 use utilify_hexdump::{
-    CharColumn, DumpReader, DumpWriter, Dumper, ErrorKind, Layout, LineEnding, OffsetFormat,
-    ParseOptions, Radix, Squeeze,
+    CharColumn, DumpReader, DumpWriter, Dumper, ErrorKind, Layout, LayoutLimits, LineEnding,
+    OffsetFormat, ParseOptions, Radix, Squeeze,
 };
 
 const ALPHABET: &[u8] = b" :|x.*0aF9\t\n\r-";
@@ -52,7 +54,16 @@ fuzz_target!(|data: &[u8]| {
         let replacement = ALPHABET[b.byte() as usize % ALPHABET.len()] as char;
         CharColumn::new(b.text(), b.text(), b.text()).with_replacement(replacement)
     });
+    let l = b.byte();
+    let limits = if l & 0x80 != 0 {
+        LayoutLimits::new()
+            .with_max_bytes_per_line(1 + (l % 16) as usize)
+            .with_max_line_len(16 + 2 * b.byte() as usize)
+    } else {
+        LayoutLimits::DEFAULT
+    };
     let layout = Layout::hexdump_canonical()
+        .with_limits(limits)
         .with_offset(offset)
         .with_offset_separator(b.text())
         .with_bytes_per_line(1 + (b.byte() % 20) as usize)
@@ -80,6 +91,10 @@ fuzz_target!(|data: &[u8]| {
     match layout.validate() {
         Ok(()) => {
             let text = layout.format_at(bytes, start).unwrap();
+            assert!(layout.bytes_per_line() <= limits.max_bytes_per_line);
+            for line in text.split(['\n', '\r']) {
+                assert!(line.len() <= limits.max_line_len, "{layout:?}\n{text:?}");
+            }
             for opts in [ParseOptions::new(), ParseOptions::strict()] {
                 let opts = opts.any_start_offset(true).max_line_len(usize::MAX);
                 let p = layout.parse_with(&text, &opts);
@@ -102,10 +117,12 @@ fuzz_target!(|data: &[u8]| {
             let wide = layout
                 .offset()
                 .is_some_and(|o| o.min_width > Layout::MAX_OFFSET_WIDTH);
-            assert_eq!(
-                DumpReader::new(&b""[..], layout.clone(), ParseOptions::new()).is_err(),
-                wide
-            );
+            let refused = DumpReader::new(&b""[..], layout.clone(), ParseOptions::new()).is_err();
+            if limits == LayoutLimits::DEFAULT {
+                assert_eq!(refused, wide);
+            } else {
+                assert!(refused || !wide);
+            }
             assert_eq!(layout.format(bytes), Err(e.clone()));
             assert!(Dumper::new(layout.clone()).is_err());
             assert!(DumpWriter::new(Vec::new(), layout).is_err());

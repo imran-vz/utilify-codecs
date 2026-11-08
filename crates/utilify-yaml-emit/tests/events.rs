@@ -625,6 +625,7 @@ fn tracking_and_event_size_are_limited() {
     );
 }
 
+#[cfg(feature = "std")]
 #[test]
 fn io_errors_keep_the_output_and_can_be_retried() {
     /// Accepts `budget` bytes, then fails until the budget is raised.
@@ -699,6 +700,7 @@ fn io_errors_keep_the_output_and_can_be_retried() {
     assert_eq!(String::from_utf8(out.data).unwrap(), want);
 }
 
+#[cfg(feature = "std")]
 #[test]
 fn a_failing_sink_keeps_at_most_one_event() {
     // Regression: every refused write left its event's output behind, so
@@ -869,6 +871,7 @@ fn depth_limit_counts_every_collection() {
     );
 }
 
+#[cfg(feature = "std")]
 #[test]
 fn io_sink_errors_keep_the_io_error() {
     struct Full;
@@ -888,7 +891,10 @@ fn io_sink_errors_keep_the_io_error() {
     assert_eq!(src.to_string(), "full");
     let io: std::io::Error = err.into();
     assert_eq!(io.kind(), std::io::ErrorKind::StorageFull);
-    // A failing fmt sink.
+}
+
+#[test]
+fn fmt_sink_errors_are_write_errors() {
     struct Bad;
     impl std::fmt::Write for Bad {
         fn write_str(&mut self, _: &str) -> std::fmt::Result {

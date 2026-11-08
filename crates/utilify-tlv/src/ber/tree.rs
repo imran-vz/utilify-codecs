@@ -476,7 +476,7 @@ pub(crate) fn check_header(tag: Tag, value_len: usize, opts: &BerOptions) -> Res
         return Err(Error::new(ErrorKind::InvalidTagByte { byte: t[0] }));
     }
     let l = super::encode_length(value_len);
-    let mut head = [0u8; header::MAX_HEADER_LEN];
+    let mut head = [0u8; header::MAX_ENCODED_HEADER_LEN];
     head[..t.len()].copy_from_slice(&t);
     head[t.len()..t.len() + l.len()].copy_from_slice(&l);
     let n = t.len() + l.len();

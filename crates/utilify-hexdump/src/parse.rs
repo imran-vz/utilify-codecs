@@ -424,8 +424,8 @@ pub struct DumpParser {
 impl DumpParser {
     /// A parser for dumps in `layout`. Fails
     /// ([`ErrorKind::InvalidLayout`]) if the layout is over the size limits
-    /// ([`Layout::MAX_OFFSET_WIDTH`], [`Layout::MAX_LINE_LEN`]), so that
-    /// parsing a line is a bounded unit of work; the other rules of
+    /// ([`Layout::MAX_OFFSET_WIDTH`] and the layout's
+    /// [`LayoutLimits`](crate::LayoutLimits)), so that parsing a line is a bounded unit of work; the other rules of
     /// [`Layout::validate`] are not needed for parsing.
     pub fn new(layout: Layout, opts: ParseOptions) -> Result<Self, Error> {
         layout.check_limits()?;
@@ -666,6 +666,15 @@ impl DumpParser {
             head_cap,
             ..
         } = self;
+        // Text after the bytes is ignored like an unverified character
+        // column.
+        let lax_text;
+        let opts: &ParseOptions = if layout.trailing_text {
+            lax_text = opts.verify_chars(false);
+            &lax_text
+        } else {
+            opts
+        };
         let line_no = st.line_no;
         let at = |kind, column| Error::at(kind, line_no, column, 0);
         let bpl = layout.bpl();
@@ -852,6 +861,19 @@ impl DumpParser {
             let _ = layout.render_chars(expect, cur);
         }
         compare(expect, body, line_no, hex_end, opts)?;
+        if layout.trailing_text {
+            // Ignored text starts with a space or tab.
+            let found = body.get(hex_end);
+            if found.is_some_and(|c| c != ' ' && c != '\t') {
+                return Err(at(
+                    ErrorKind::UnexpectedChar {
+                        expected: Some(' '),
+                        found,
+                    },
+                    hex_end + 1,
+                ));
+            }
+        }
 
         st.add(n as u64, opts.max_len);
         if n < bpl {
@@ -1201,7 +1223,8 @@ impl Layout {
     /// is optional unless required by the options. The whole text is
     /// validated before anything is expanded, and work is linear in the
     /// size of the input plus the output. A layout over the size limits
-    /// ([`Layout::MAX_OFFSET_WIDTH`], [`Layout::MAX_LINE_LEN`]) is
+    /// ([`Layout::MAX_OFFSET_WIDTH`] and the layout's
+    /// [`LayoutLimits`](crate::LayoutLimits)) is
     /// [`ErrorKind::InvalidLayout`].
     pub fn parse_with(&self, text: &str, opts: &ParseOptions) -> Result<Parsed, Error> {
         self.read(text, opts)?.expand()

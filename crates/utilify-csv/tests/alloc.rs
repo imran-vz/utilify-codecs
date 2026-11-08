@@ -67,6 +67,32 @@ fn sync_reads_reuse_buffers() {
     assert_eq!(stats.count, 0, "{stats:?}");
 }
 
+#[test]
+fn separator_string_reads_reuse_buffers() {
+    let mut input = Vec::new();
+    for _ in 0..1001 {
+        input.extend_from_slice(b"alpha|x||\"be||ta\"||gamma|;;");
+    }
+    let opts = ReadOptions::RFC4180
+        .delimiter_str("||")
+        .terminator_str(";;")
+        .has_headers(false);
+    let mut r = Reader::new(&input[..], &opts).unwrap();
+    let mut rec = StringRecord::new();
+    // Warm-up: the buffers (the held separator prefix among them) grow.
+    assert!(r.read_record(&mut rec).unwrap());
+    let (n, stats) = utilify_alloc_counter::measure(|| {
+        let mut n = 0;
+        while r.read_record(&mut rec).unwrap() {
+            assert!(rec == ["alpha|x", "be||ta", "gamma|"]);
+            n += 1;
+        }
+        n
+    });
+    assert_eq!(n, 1000);
+    assert_eq!(stats.count, 0, "{stats:?}");
+}
+
 #[cfg(feature = "tokio")]
 #[test]
 fn async_reads_reuse_buffers() {

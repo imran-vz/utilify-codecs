@@ -54,6 +54,77 @@ fn rfc2152_utf7_examples() {
     assert!(decode(65000, b"\xE9", &S).is_err());
 }
 
+/// RFC 2152 Rule 2: "Surrogate pairs (UTF-16) are converted by treating
+/// each half of the pair as a separate 16 bit quantity (i.e., no special
+/// treatment)". The text is the sequence of 16-bit units of all shifted
+/// sequences, so a pair whose halves are in two shifted sequences with
+/// nothing between them (the first closed by the absorbed "-") is the
+/// supplementary character.
+#[test]
+fn rfc2152_utf7_surrogate_pair_split_between_sequences() {
+    // U+1F600 is D83D DE00: "+2D3eAA-" in one sequence; "2D0" and "3gA"
+    // are the two units each with zero padding bits.
+    assert_eq!(decode(65000, b"+2D0-+3gA-", &S).unwrap(), "\u{1F600}");
+    assert_eq!(decode(65000, b"a+2D0-+3gA-b", &S).unwrap(), "a\u{1F600}b");
+    // More units around the split: "\u{263A}" + high, low + "\u{263A}".
+    assert_eq!(
+        decode(65000, b"+JjrYPQ-+3gAmOg-", &S).unwrap(),
+        "\u{263A}\u{1F600}\u{263A}"
+    );
+    // The encoder keeps a pair in one sequence.
+    assert_eq!(encode(65000, "\u{1F600}", &S).unwrap(), b"+2D3eAA-");
+
+    // Anything in between leaves the high surrogate ("2D0", offsets 1-3)
+    // unpaired: a direct character, "+-", the end of the text, or a
+    // sequence ended by a character other than "-".
+    for bad in [
+        &b"+2D0-x+3gA-"[..],
+        b"+2D0-+-+3gA-",
+        b"+2D0-",
+        b"+2D0 +3gA-",
+        b"+2D0-+AEE-",
+    ] {
+        assert_eq!(
+            decode(65000, bad, &S),
+            Err(Error::Undecodable {
+                code_page: 65000,
+                position: 1,
+                length: 3
+            }),
+            "{bad:?}"
+        );
+    }
+    assert_eq!(
+        decode(65000, b"+2D0-x+3gA-", &lossy()).unwrap(),
+        "\u{FFFD}x\u{FFFD}"
+    );
+    assert_eq!(decode(65000, b"+2D0-+-", &lossy()).unwrap(), "\u{FFFD}+");
+    assert_eq!(decode(65000, b"+2D0-+AEE-", &lossy()).unwrap(), "\u{FFFD}A");
+    // "+" followed by no base64 character: the surrogate, then the "+".
+    assert_eq!(
+        decode(65000, b"+2D0-+!", &lossy()).unwrap(),
+        "\u{FFFD}\u{FFFD}!"
+    );
+
+    // "+2D3-" is ill-formed on its own (Rule 2: "If such discarded bits are
+    // non-zero the sequence is ill-formed"): "3" carries D83D's last 4 bits
+    // and the non-zero bits "11". Such a sequence does not pair either.
+    assert_eq!(
+        decode(65000, b"+2D3-+3gA-", &S),
+        Err(Error::Undecodable {
+            code_page: 65000,
+            position: 1,
+            length: 3
+        })
+    );
+    assert_eq!(
+        decode(65000, b"+2D3-+3gA-", &lossy()).unwrap(),
+        "\u{FFFD}\u{FFFD}\u{FFFD}"
+    );
+    // A low surrogate first is not a pair.
+    assert!(decode(65000, b"+3gA-+2D0-", &S).is_err());
+}
+
 // --------------------------------------------- Unicode §3.9 / RFC 3629
 
 #[test]
@@ -348,6 +419,35 @@ fn well_known_mappings() {
             length: 1
         })
     );
+}
+
+/// IBM CCSID tables from ICU's icu-data (`ibm-1133_P100-1997.ucm`,
+/// `ibm-895_P100-1995.ucm`, `ibm-1132_P100-1998.ucm`).
+#[test]
+fn ibm_lao_and_japanese_latin() {
+    // 1133: Lao on an ASCII base; 1132 is the EBCDIC Lao page.
+    assert_eq!(
+        decode(1133, b"Ab\xA1\xA2\xA3\xB1", &S).unwrap(),
+        "Ab\u{E81}\u{E82}\u{E84}\u{E9D}"
+    );
+    assert_eq!(encode(1133, "\u{E81}", &S).unwrap(), [0xA1]);
+    assert!(decode(1133, &[0xA0], &S).is_err());
+    // IBM's one decode-only (|3) entry: 0xDF reads as U+006B, which encodes as 0x6B.
+    assert_eq!(decode(1133, &[0xDF], &S).unwrap(), "k");
+    assert_eq!(encode(1133, "k", &S).unwrap(), b"k");
+    assert_eq!(decode(1132, &[0xC1, 0x42], &S).unwrap(), "A\u{E81}");
+    assert_eq!(
+        CodePage::new(1132).unwrap().family(),
+        utilify_codepages::Family::Ebcdic
+    );
+
+    // 895: JIS X 0201 Roman (ISO 646-JP), 7 bits: YEN SIGN at 0x5C and
+    // OVERLINE at 0x7E; "\\" and "~" are not in the set.
+    assert_eq!(decode(895, b"A\x5C\x7E", &S).unwrap(), "A\u{A5}\u{203E}");
+    assert_eq!(encode(895, "\u{A5}\u{203E}", &S).unwrap(), [0x5C, 0x7E]);
+    assert!(encode(895, "\\", &S).is_err());
+    assert!(encode(895, "~", &S).is_err());
+    assert!(decode(895, &[0x80], &S).is_err());
 }
 
 #[test]

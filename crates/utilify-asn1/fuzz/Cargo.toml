@@ -55,3 +55,10 @@ path = "fuzz_targets/serde.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "raw_walk"
+path = "fuzz_targets/raw_walk.rs"
+test = false
+doc = false
+bench = false

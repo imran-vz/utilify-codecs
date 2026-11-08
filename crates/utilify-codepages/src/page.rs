@@ -119,7 +119,7 @@ impl CodePage {
     ///   `KOI8-R`, ...); where a Windows name and an IANA alias collide, the
     ///   Windows name wins (`csISO2022JP` is 50221);
     /// * `cpN`, `windows-N` and `x-cpN` for any page number `N`, and `ibmN`
-    ///   / `ibm-N` for OEM and EBCDIC pages.
+    ///   / `ibm-N` for OEM and EBCDIC pages and the IBM pages 895 and 1133.
     ///
     /// A name always means the page itself: `iso-8859-1` is 28591 (ISO
     /// 8859-1), not windows-1252 as in web browsers. For the WHATWG
@@ -166,9 +166,10 @@ impl CodePage {
         let rest = key
             .strip_prefix(b"ibm-")
             .or_else(|| key.strip_prefix(b"ibm"))?;
-        number(rest)
-            .and_then(CodePage::new)
-            .filter(|c| matches!(c.family(), Family::Oem | Family::Ebcdic))
+        // OEM and EBCDIC pages, and the IBM CCSIDs of the misc family.
+        number(rest).and_then(CodePage::new).filter(|c| {
+            matches!(c.family(), Family::Oem | Family::Ebcdic) || matches!(c.number(), 895 | 1133)
+        })
     }
 
     /// All code pages compiled into this build, in number order.

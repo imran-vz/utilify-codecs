@@ -109,6 +109,15 @@ export const PAGES = [
   P(10003, null, "cjk", win(10003), { base: 949 }),
   P(10008, null, "cjk", win(10008), { base: 936 }),
 
+  // IBM CCSID 1133, Lao on an ISO 646 (ASCII) base; 1132 is IBM's EBCDIC
+  // Lao. The table's one |3 entry (0xDF decodes to U+006B) is IBM's.
+  P(1133, "IBM Lao (ASCII-based)", "misc", ucm("ibm-1133_P100-1997.ucm")),
+  // IBM CPGID/CCSID 895: Japanese 7-bit Latin, the JIS X 0201 Roman set
+  // (ISO 646-JP, ISO-IR 14), as registered by IBM. DOS software also used
+  // "code page 895" for the Czech/Slovak Kamenicky set, a number no
+  // registry gives it and for which no authoritative table exists; that set
+  // is not provided.
+  P(895, "IBM Japanese 7-bit Latin (JIS X 0201 Roman)", "misc", ucm("ibm-895_P100-1995.ucm")),
   P(20866, "KOI8-R Russian Cyrillic", "misc", um("VENDORS/MISC/KOI8-R.TXT")),
   P(21866, "KOI8-U Ukrainian Cyrillic", "misc", um("VENDORS/MISC/KOI8-U.TXT")),
   P(47451, "Atari ST/TT", "misc", um("VENDORS/MISC/ATARIST.TXT")),
@@ -141,6 +150,7 @@ const NAMES = {
   869: "OEM Modern Greek; Greek, Modern (DOS)",
   870: "IBM EBCDIC Multilingual/ROECE (Latin 2)",
   872: "OEM Cyrillic (primarily Russian) + Euro Symbol",
+  895: "IBM Japanese 7-bit Latin (JIS X 0201 Roman)",
   874: "Windows-874 Thai",
   875: "IBM EBCDIC Greek Modern",
   932: "Japanese Shift-JIS",
@@ -151,6 +161,7 @@ const NAMES = {
   1026: "IBM EBCDIC Turkish (Latin 5)",
   1047: "IBM EBCDIC Latin 1/Open System",
   1132: "IBM EBCDIC Lao",
+  1133: "IBM Lao (ASCII-based)",
   1140: "IBM EBCDIC US-Canada (037 + Euro symbol)",
   1141: "IBM EBCDIC Germany (20273 + Euro symbol)",
   1142: "IBM EBCDIC Denmark-Norway (20277 + Euro symbol)",
@@ -329,4 +340,6 @@ export const IANA = {
   IBM01148: 1148, IBM01149: 1149, "windows-874": 874, "windows-1250": 1250, "windows-1251": 1251,
   "windows-1252": 1252, "windows-1253": 1253, "windows-1254": 1254, "windows-1255": 1255, "windows-1256": 1256,
   "windows-1257": 1257, "windows-1258": 1258,
+  // ISO 646-JP (ISO-IR 14), the JIS X 0201 Roman set: IBM's CPGID 895.
+  "JIS_C6220-1969-ro": 895,
 };

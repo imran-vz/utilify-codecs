@@ -92,6 +92,27 @@ proptest! {
         prop_assert_eq!(&*cp.decode(&enc, &Options::STRICT).unwrap(), text.as_str());
     }
 
+    /// UTF-7 (RFC 2152 Rule 2): a surrogate pair split between two shifted
+    /// sequences, each unit with zero padding, decodes to the character.
+    #[test]
+    fn utf7_split_surrogate_pair(c in proptest::char::range('\u{10000}', '\u{10FFFF}'), before in "[a-z]{0,3}", after in "[a-z]{0,3}") {
+        const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut bytes = before.clone().into_bytes();
+        let mut units = [0u16; 2];
+        for &u in c.encode_utf16(&mut units).iter() {
+            let v = u32::from(u) << 2;
+            bytes.push(b'+');
+            for shift in [12, 6, 0] {
+                bytes.push(B64[((v >> shift) & 63) as usize]);
+            }
+            bytes.push(b'-');
+        }
+        bytes.extend_from_slice(after.as_bytes());
+        let cp = CodePage::new(65000).unwrap();
+        let want = format!("{before}{c}{after}");
+        prop_assert_eq!(&*cp.decode(&bytes, &Options::STRICT).unwrap(), want.as_str());
+    }
+
     /// Whatever the error policy and replacement character, the encoders
     /// only write output their own strict decoder accepts (stateful pages
     /// must designate and shift for replacement characters too).

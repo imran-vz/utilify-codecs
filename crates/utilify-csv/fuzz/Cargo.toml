@@ -59,3 +59,17 @@ path = "fuzz_targets/serde_json.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "separators"
+path = "fuzz_targets/separators.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "terminator_sets"
+path = "fuzz_targets/terminator_sets.rs"
+test = false
+doc = false
+bench = false

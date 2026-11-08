@@ -54,6 +54,10 @@ utilify_amf
 ├── amf3                                         the same, for AMF 3 (§3), plus
 │   ├── Value, Array, Object, Traits, ExternalPart, Vector, ObjectVector, Dictionary
 │   └── Externalized<T>                          serde wrapper for an externalizable object
+├── wire                                         wire-level reader (inspection)
+│   ├── Reader                                   Iterator<Item = Result<Event>> over a slice
+│   ├── Event, EventKind, Amf0Event, Amf3Event   one token: offset, end, depth, marker, kind
+│   └── Text, Amf3String, StringValue, Traits, TraitsRef, VectorKind
 ├── packet                                       AMF 0 §4
 │   └── Packet, Header, Message, decode, decode_with, encode, encode_with
 └── json                                         (features serde_json / utilify-js-json)
@@ -224,6 +228,32 @@ built at runtime (`insert`) or in a `const` (`from_static`); the `FLEX`
 registry maps the Flex `ArrayCollection`, `ArrayList` and `ObjectProxy` to
 `SingleValue`. A shared class-name string is looked up once per decode.
 
+### Wire-level reader
+
+`wire::Reader` is a separate, slice-only pull parser for tools that show
+AMF as encoded rather than as values (the value decoders resolve strings
+and traits and keep no positions). It emits one event per token (value,
+container start, member name, key-list terminator, vector element,
+externalizable byte part, container end) with its byte range, depth and
+marker; AMF 3 events carry raw U29 headers, inline-or-reference with the
+index unresolved, and the table index of inline entries. Traits are
+`Arc<wire::Traits>` shared between the defining object and every traits
+reference to it, so an object sent by traits reference costs O(1).
+
+It keeps the reference tables only as far as checking needs (markers of
+object-table entries, string slices, traits), so it validates exactly like
+the value decoders: a differential property test rebuilds values from the
+events and compares them, lengths and errors (kind and offset) with
+`decode_prefix`. The one expected difference: the decoders validate long
+payloads as they arrive, so a truncated payload with bad UTF-8 is
+`InvalidUtf8` there and `UnexpectedEof` in the reader. It has none of the
+value limits (`max_value_nodes`, `max_value_bytes`): it builds nothing,
+holds memory linear in the input, and emits at most two events per input
+byte; `max_depth` applies as in the decoders. Externalizable bodies are
+read through registered handlers (they see `Part::Value(None)`, as with
+serde); otherwise the reader returns a typed `OpaqueExternalizable` event
+and stops, since the body's length is unknown (§3.12).
+
 ### Errors
 
 `Error` (boxed, `Clone`, `PartialEq`, `Send + Sync + 'static`) with
@@ -319,7 +349,10 @@ data).
 - Feature combinations: `--no-default-features`, `--features alloc`, each
   feature alone, `--all-features`; `cargo +1.85 check --lib` for
   `--all-features` and `--no-default-features`.
-- Fuzz targets (≥120 s each): `amf0`, `amf3` (decode, round trip, JSON),
+- Wire reader: an event vector per production; the differential property
+  test above, on generated, mutated and arbitrary input.
+- Fuzz targets (≥120 s each): `wire` (no panic, agreement with the
+  decoders), `amf0`, `amf3` (decode, round trip, JSON),
   `json_encode`, `stream` (chunked reader and codec agree with slices),
   `serde` (deserialise arbitrary input into dynamic types and re-serialise),
   `packet`.

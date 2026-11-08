@@ -207,8 +207,8 @@ impl<R: Read> Iterator for FixedReader<R> {
 }
 
 /// The tag and minimal length field of an object.
-pub(crate) fn ber_header(tag: Tag, value_len: usize) -> ([u8; ber::MAX_HEADER_LEN], usize) {
-    let mut out = [0u8; ber::MAX_HEADER_LEN];
+pub(crate) fn ber_header(tag: Tag, value_len: usize) -> ([u8; ber::MAX_ENCODED_HEADER_LEN], usize) {
+    let mut out = [0u8; ber::MAX_ENCODED_HEADER_LEN];
     let t = tag.to_bytes();
     let l = ber::encode_length(value_len);
     out[..t.len()].copy_from_slice(&t);

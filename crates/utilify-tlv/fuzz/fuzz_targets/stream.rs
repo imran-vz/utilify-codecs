@@ -9,7 +9,7 @@ use std::io::{self, Read};
 use tokio_util::codec::Decoder;
 use utilify_tlv::ber::{self, BerOptions, Padding};
 use utilify_tlv::codec::{BerCodec, FixedCodec};
-use utilify_tlv::fixed::{self, FixedOptions};
+use utilify_tlv::fixed::{self, Endian, FixedOptions, LengthEncoding};
 use utilify_tlv::io::{BerReader, FixedReader};
 
 struct Chunked<'a> {
@@ -109,7 +109,7 @@ fuzz_target!(|input: &[u8]| {
             .padding_in_constructed(cfg2 & 1 != 0)
             .require_minimal_length(cfg2 & 2 != 0)
             .parse_constructed(cfg2 & 4 == 0)
-            .max_length_bytes(1 + usize::from(cfg2 >> 3 & 7))
+            .max_length_bytes([1, 2, 3, 4, 8, 9, 33, 126][usize::from(cfg2 >> 3 & 7)])
             .max_value_len(if cfg2 & 0x40 != 0 { 16 } else { usize::MAX })
             .allow_ff_tags(cfg & 0x20 == 0 && cfg2 & 0x20 != 0)
             .emv_length_limits(cfg2 & 0x20 != 0);
@@ -168,8 +168,26 @@ fuzz_target!(|input: &[u8]| {
             }
         }
     } else {
-        let opts = FixedOptions::new(usize::from(cfg & 3) + 1, usize::from(cfg >> 2 & 3) + 1)
+        // cfg2 bits: 1 BER length, 2 minimal lengths, 4 no tag, 8 wide fields.
+        let wide = if cfg2 & 8 != 0 { 8 } else { 0 };
+        let ts = if cfg2 & 4 != 0 {
+            0
+        } else {
+            usize::from(cfg & 3) + 1 + wide
+        };
+        let opts = FixedOptions::new(ts, usize::from(cfg >> 2 & 3) + 1 + wide)
             .length_includes_header(cfg & 0x10 != 0)
+            .length_encoding(if cfg2 & 1 != 0 {
+                LengthEncoding::Ber
+            } else {
+                LengthEncoding::Fixed
+            })
+            .require_minimal_length(cfg2 & 2 != 0)
+            .endian(if cfg & 0x40 != 0 {
+                Endian::Little
+            } else {
+                Endian::Big
+            })
             .max_value_len(if cfg & 0x20 != 0 { 16 } else { usize::MAX });
         let want =
             fixed::parse(data, &opts).map(|v| v.iter().map(|t| t.to_record()).collect::<Vec<_>>());

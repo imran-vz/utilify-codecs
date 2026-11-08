@@ -330,6 +330,20 @@ pub enum EncodeErrorKind {
     /// array ([`StructRepr::Array`](crate::StructRepr::Array)), which would
     /// shift every later field.
     SkippedFieldInArray,
+    /// [`TokenWriter::write_as`](crate::TokenWriter::write_as) was given a
+    /// format that is not one of the token type's formats, or that cannot
+    /// hold its value or length (a fixext payload must have exactly the
+    /// fixext's length).
+    UnsuitableFormat {
+        /// The format asked for.
+        format: crate::Format,
+    },
+    /// [`TokenWriter::finish`](crate::TokenWriter::finish) was called
+    /// while arrays or maps were still owed elements.
+    Incomplete {
+        /// Objects still owed, over all open containers.
+        missing: u64,
+    },
     /// Writing failed; see [`EncodeError::io_error`].
     #[cfg(feature = "std")]
     Io,
@@ -446,6 +460,12 @@ impl fmt::Display for EncodeError {
             EncodeErrorKind::SkippedFieldInArray => f.write_str(
                 "a skipped struct field cannot be written in the array struct representation",
             ),
+            EncodeErrorKind::UnsuitableFormat { format } => {
+                write!(f, "the object cannot be written as {format}")
+            }
+            EncodeErrorKind::Incomplete { missing } => {
+                write!(f, "{missing} objects still owed to open arrays or maps")
+            }
             #[cfg(feature = "std")]
             EncodeErrorKind::Io => match &self.io {
                 Some(e) => write!(f, "I/O error: {e}"),

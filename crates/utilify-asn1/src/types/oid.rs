@@ -231,6 +231,37 @@ impl<'a> Oid<'a> {
         out
     }
 
+    /// The subidentifiers as encoded (X.690 8.19.2, 8.20.2), without
+    /// splitting the first one into two arcs (8.19.4): for callers that
+    /// interpret the first subidentifier themselves, or for RELATIVE-OID
+    /// contents. Same as [`arcs`](Oid::arcs) for a RELATIVE-OID.
+    ///
+    /// Leading `0x80` padding octets (forbidden by 8.19.2) are accepted and
+    /// add nothing to the value; a trailing incomplete subidentifier (last
+    /// octet with bit 8 set) is ignored, so check
+    /// `contents.last().is_some_and(|b| b & 0x80 != 0)` to detect one.
+    /// Linear in the length of the contents (see [`Arc`]); write an arc
+    /// with `Display` for its decimal form.
+    ///
+    /// ```
+    /// use utilify_asn1::{Arc, Oid};
+    /// // X.690 8.19.5 example {2 999 3}: subidentifiers 1079 and 3.
+    /// let oid = Oid::from_contents(&[0x88, 0x37, 0x03]);
+    /// assert_eq!(oid.subidentifiers(), [Arc::Small(1079), Arc::Small(3)]);
+    /// // Padded and unvalidated contents are read as they are.
+    /// let padded = Oid::from_contents(&[0x80, 0x81, 0x00]);
+    /// assert_eq!(padded.subidentifiers(), [Arc::Small(128)]);
+    /// ```
+    #[must_use]
+    pub fn subidentifiers(&self) -> Vec<Arc> {
+        subidentifiers(&self.bytes)
+            .map(|groups| match small_value(groups) {
+                Some(n) => Arc::Small(n),
+                None => Arc::from_be(&groups_to_be(groups)),
+            })
+            .collect()
+    }
+
     /// The dotted form, e.g. `1.2.840.113549.1.1.1`.
     #[must_use]
     pub fn to_dotted(&self) -> String {

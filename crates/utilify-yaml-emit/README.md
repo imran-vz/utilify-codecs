@@ -159,11 +159,13 @@ assert_eq!(
   starts the next document. `Event::DocumentStart` / `DocumentEnd` are
   needed only for empty documents.
 - Mapping children alternate key and value; keys may be any node.
-- A **style request** (`ScalarStyle`, `CollectionStyle`) is used when it
-  reads back as the same value in that place, and replaced by the automatic
-  choice otherwise (plain `true`, a literal scalar in a flow collection,
-  single quotes around a control character). So requests never break the
-  round trip.
+- A **style request** (`ScalarStyle`, `Chomping`, `CollectionStyle`) is
+  used when it reads back as the same value in that place, and replaced by
+  the automatic choice otherwise (plain `true`, a literal scalar in a flow
+  collection, single quotes around a control character). So requests never
+  break the round trip. With `StyleMode::Require` or `StyleMode::Trusted` a
+  scalar request is written exactly or fails (see [Exact scalar
+  styles](#exact-scalar-styles)).
 - Anchors (`&a`) and alias names are checked against `ns-anchor-char`
   (§6.9.2); tags are written as `!local`, `!!yaml` or `!<verbatim>` with
   `%`-encoding of characters the form does not allow (§6.8.1).
@@ -200,6 +202,97 @@ assert_eq!(
     could not be written, so this event was refused; emit it again.
   - `Emitter::events()` counts taken events, and `flush` retries the kept
     output. At most one event's output is ever kept.
+
+### Exact scalar styles
+
+For reproducing a given layout (another dumper's output, a style guide),
+a scalar's style can be **required** instead of preferred. It is then
+written exactly, or the event fails with `ErrorKind::StyleNotAllowed {
+requested, reason }` and nothing is written for it (the emitter stops, as
+for any event error).
+
+```rust
+use utilify_yaml_emit::{
+    Chomping, Collection, Emitter, ErrorKind, Event, Options, Scalar, ScalarStyle, StyleMode,
+    StyleRefusal,
+};
+
+// An adapter's policy decides every style; the emitter applies it verbatim.
+fn exact<'a>(text: &'a str, style: ScalarStyle) -> Scalar<'a> {
+    Scalar::str(text).style(style).style_mode(StyleMode::Require)
+}
+// Plain text whose meaning the caller vouches for (here: numbers).
+fn trusted(text: &str) -> Scalar<'_> {
+    Scalar::str(text).style(ScalarStyle::Plain).style_mode(StyleMode::Trusted)
+}
+
+let mut e = Emitter::with_options(String::new(), Options::YAML_1_2.indent(2));
+e.emit(Event::MappingStart(Collection::new()))?;
+e.emit(exact("name", ScalarStyle::DoubleQuoted))?;
+e.emit(exact("Ada", ScalarStyle::SingleQuoted))?;
+e.emit(exact("big", ScalarStyle::Plain))?;
+e.emit(trusted("1.e+21"))?; // a float to the reader
+e.emit(exact("script", ScalarStyle::Plain))?;
+e.emit(exact("  indented\nmake\n", ScalarStyle::Literal).chomping(Chomping::Keep))?;
+e.emit(Event::MappingEnd)?;
+assert_eq!(
+    e.finish()?,
+    "\"name\": 'Ada'\nbig: 1.e+21\nscript: |2+\n    indented\n  make\n...\n"
+);
+
+// Styles that cannot be written as requested are typed errors.
+let mut e = Emitter::new(String::new());
+let err = e.emit(exact("a: b", ScalarStyle::Plain)).unwrap_err();
+assert_eq!(
+    err.kind(),
+    &ErrorKind::StyleNotAllowed { requested: ScalarStyle::Plain, reason: StyleRefusal::PlainSyntax }
+);
+# Ok::<(), utilify_yaml_emit::Error>(())
+```
+
+- `StyleMode::Prefer` (default): the request is a preference, as above.
+- `StyleMode::Require`: written exactly when the text reads back as the
+  same string there, else an error. The accepted combinations are exactly
+  those `Prefer` honours, so the round-trip guarantee holds; a plain
+  scalar with a tag other than `!` is not checked against the schema, as
+  its tag decides its type (§3.3.2).
+- `StyleMode::Trusted`: like `Require`, but plain text is written even
+  when the schema would resolve it to another type (`1.e+21`, `0xC`,
+  `.nan`, `~`; `yes` or `2001-12-14` under `Schema::Yaml11Safe`). The
+  caller is responsible for what it means; the emitter still refuses what
+  would not parse, or would parse as other text. As keys, such scalars
+  are compared for duplicates by their core-schema value (`1` and
+  `Int(1)` are the same key).
+- `Chomping::{Auto, Strip, Clip, Keep}` picks the block scalar's chomping
+  indicator (§8.1.1.2); it must match the text's trailing line breaks
+  (`Strip`: none, `Clip`: one, `Keep`: one or more), so it only adds a
+  choice for text ending in one line break (`|` or `|+`). The indentation
+  indicator (§8.1.1.1) is written whenever the first non-empty line starts
+  with a space; it equals `indent`.
+- Refusal reasons (`StyleRefusal`): `NeedsEscape` (characters this crate
+  writes only as escapes: control characters, TAB, NEL, NBSP, LS, PS, BOM),
+  `LineBreak` (plain or single-quoted text with a line break: this crate
+  writes those styles on one line), `PlainSyntax` (§7.3.3 grammar,
+  document markers, the flow-collection portability rules below),
+  `Resolves` (`Require` only), `BlockContext` (block scalars in flow
+  collections or implicit keys), `Empty` (block scalars of empty or
+  line-break-only text), `RootIndentationIndicator`,
+  `IndentationIndicatorRange` (indicator needed with `indent` above 9),
+  `Chomping`, and `NotAString` (quoted or block style on a null, boolean or
+  number).
+- **Not supported: an indentation indicator at the document root.** The
+  specification puts the root node's parent at indentation -1 (§9.1.3,
+  rule 207), so `--- |1` means content at column 0, but libyaml-based
+  parsers and saphyr count from column 0 (`--- |1\n  x` reads as `" x\n"`
+  with saphyr and `"  x\n"` by the grammar). No text reads the same both
+  ways, so a root block scalar whose first line starts with a space fails
+  with `RootIndentationIndicator`; put it in a collection, or quote it.
+  Root block scalars that need no indicator are fine (`|`, `>-`, `|+`).
+- Collections: `Collection::style(CollectionStyle::Flow | Block)` per
+  collection, `Options::flow_level` from a nesting level, and
+  `Options::indent` (1 to 64) for the width. A block collection cannot
+  appear inside a flow one (§7.4), so such a request is written in flow
+  style.
 
 ### `std::io::Write`
 
@@ -338,7 +431,8 @@ In this order (YAML 1.2.2 sections in brackets):
    document whose last node uses `+` ends with `...` [§9.1.2]. At the
    document root, where the grammar (§9.1.3, indentation -1) and common
    parsers (indentation 0) disagree on what an indentation indicator means,
-   a string that would need one is double-quoted instead. Empty strings and
+   a string that would need one is double-quoted instead (a required block
+   style fails with `StyleRefusal::RootIndentationIndicator`). Empty strings and
    strings made only of line breaks are never block scalars.
 3. Plain [§7.3.3] if it is a valid one-line plain scalar in its context
    (no leading indicator, `: `, ` #`, trailing `:`, edge spaces, or flow
@@ -471,7 +565,10 @@ output after an I/O error.
 ## Testing
 
 - Spec vectors by section (`tests/spec_vectors.rs`, `tests/events.rs`) and
-  core / YAML 1.1 resolution tables.
+  core / YAML 1.1 resolution tables. `tests/exact_styles.rs`: Examples 2.19,
+  2.20, 8.1, 8.2 and 8.4 written with exact styles, every refusal reason,
+  and a property test that every accepted strict request re-parses
+  (saphyr-parser) with exactly the requested text, style and chomping.
 - YAML test suite (data release 2022-01-17, MIT licence, stored with its
   licence in `tests/fixtures/`): the JSON form of every case is written
   with several option sets and read back with saphyr.

@@ -88,6 +88,9 @@ are refused unless [`WriteOptions::flexible`]. [`QuoteStyle`] chooses
 when to quote: `Necessary` (the default), `Always`, `NonNumeric`, or
 `Never` (which refuses a field that would not read back). A field that
 starts with U+FEFF is always quoted, so a BOM-stripping reader keeps it.
+A record of one empty field is written as `""` unless
+[`WriteOptions::quote_lone_empty_field`] is off (then as an empty line,
+which reads back as one empty field but cannot be told from no record).
 Writers apply the reader's default limits (`max_record_len`,
 `max_fields`), so they never produce what the default reader refuses. A
 data error is sticky (every later call, `flush` included, returns it); an
@@ -101,6 +104,52 @@ let mut w = Writer::new(Vec::new(), &opts)?;
 w.write_record(["item", "price"])?;
 w.write_record(["tea, green", "2.50"])?;
 assert_eq!(w.into_inner()?, b"\"item\",\"price\"\r\n\"tea, green\",2.50\r\n");
+# Ok::<(), utilify_csv::Error>(())
+```
+
+### Separator strings
+
+Field delimiters and record terminators may be strings of several
+characters ([`ReadOptions::delimiter_str`], [`ReadOptions::terminator_str`],
+[`WriteOptions::delimiter_str`], [`WriteOptions::line_ending_str`]; not in
+RFC 4180). Outside quotes the reader ends a field or record where the
+first complete separator starts, and a partial match is data; the writer
+quotes a field holding a separator, or ending with the start of one that
+the next separator written could complete (the exact rule is under
+[`QuoteStyle::Necessary`]). The reader takes strings of any length; the
+writer's are at most [`WriteOptions::MAX_SEPARATOR_LEN`] (32) bytes, so
+that `WriteOptions` stays `Copy`.
+
+```rust
+use utilify_csv::{ReadOptions, WriteOptions};
+
+let w = WriteOptions::RFC4180.delimiter_str("||").line_ending_str(";;").flexible(true);
+let text = w.write(&[vec!["a|", "b"], vec!["c;;d"]])?;
+assert_eq!(text, "\"a|\"||b;;\"c;;d\";;");
+let r = ReadOptions::RFC4180.delimiter_str("||").terminator_str(";;").flexible(true);
+assert_eq!(r.read(&text)?, [vec!["a|", "b"], vec!["c;;d"]]);
+# Ok::<(), utilify_csv::Error>(())
+```
+
+### Terminator sets
+
+The reader can end records at any of several terminators
+([`ReadOptions::terminators`] for characters,
+[`ReadOptions::terminator_strs`] for characters and strings; not in RFC
+4180). Each terminator ends one record, so two in a row give an empty
+record between them (skipped with `skip_empty_lines`), except CR LF when
+the set holds both CR and LF: that is one line break, as with
+`Terminator::Any`. Strings follow the separator-string rules. Members may
+not overlap the delimiters, the quote or the comment character, nor
+contain one another.
+
+```rust
+use utilify_csv::ReadOptions;
+
+let r = ReadOptions::RFC4180.terminators(&['\r', '\n', ';']).flexible(true);
+assert_eq!(r.read("a\r\nb;c\n;d")?, [["a"], ["b"], ["c"], [""], ["d"]]);
+let r = ReadOptions::RFC4180.terminator_strs(&["\n", "<eor>"]);
+assert_eq!(r.read("a,b<eor>c,d\n")?, [["a", "b"], ["c", "d"]]);
 # Ok::<(), utilify_csv::Error>(())
 ```
 
@@ -210,8 +259,11 @@ occur.
 | Option | Default | Relation to RFC 4180 |
 |---|---|---|
 | [`ReadOptions::delimiters`] | `,` | §2 rule 4 uses a comma; one or several others are common |
+| [`ReadOptions::delimiter_str`] | none | not in RFC 4180: one delimiter of several characters, matched as a whole |
 | [`ReadOptions::quote`] | `"` | §2 rules 5–7; `None` turns quoting off |
 | [`ReadOptions::terminator`] | CRLF | §2 rule 1; §3 notes other line breaks (`Any` = CR, LF or CRLF; or one custom character) |
+| [`ReadOptions::terminator_str`] | none | not in RFC 4180: a terminator of several characters, matched as a whole |
+| [`ReadOptions::terminators`], [`ReadOptions::terminator_strs`] | none | not in RFC 4180: any of several terminators ends a record (CR LF once if CR and LF are both in the set) |
 | [`ReadOptions::flexible`] | off | §2 rules 3–4 say records "should" have equal field counts |
 | [`ReadOptions::lenient_quotes`] | off | relaxes rule 5 and `escaped`: stray quotes are data, text after a closing quote is appended, an unclosed quote ends at the end of input |
 | [`ReadOptions::allow_control_chars`] | off | the ABNF excludes U+0000–U+001F (but CR and LF in quoted fields) and U+007F |
@@ -224,15 +276,18 @@ occur.
 | [`ReadOptions::max_fields`] | 2²⁰ | not in RFC 4180: fields of one record |
 | `ReadOptions::max_skip_len` | 64 MiB | not in RFC 4180: comment and empty lines skipped before one record |
 | [`WriteOptions::quote_style`] | when needed | rule 5 allows quoting any field; rule 6 requires it for delimiter, quote, CR, LF |
+| [`WriteOptions::delimiter_str`], [`WriteOptions::line_ending_str`] | none | not in RFC 4180: separators of several characters (≤ 32 bytes) |
 | [`WriteOptions::final_line_ending`] | on | §2 rule 2 allows both |
+| [`WriteOptions::quote_lone_empty_field`] | on | the ABNF reads an empty line as one empty field, but it cannot be told from no record |
 | [`WriteOptions::allow_control_chars`] | off | as for reading |
 | [`WriteOptions::flexible`] | off | as for reading |
 | [`WriteOptions::has_headers`] | on | the header written from serialized field names |
 
 Where RFC 4180 is silent: any non-control Unicode character is field data
 unless `ascii_only` is on; an empty input has no records; and the
-writer also quotes a lone empty field (so the record survives) and a
-field starting with U+FEFF.
+writer also quotes a lone empty field (so the record survives; see
+[`WriteOptions::quote_lone_empty_field`]) and a field starting with
+U+FEFF.
 
 Out of scope: encodings other than UTF-8 for text records (byte records
 carry any ASCII-compatible encoding through untouched for the caller to
@@ -242,7 +297,9 @@ inference; none is in RFC 4180.
 ## Cost and limits
 
 With `n` bytes of input and `d` reader delimiters (prepared once in
-O(d log d)):
+O(d log d)); [separator strings](#separator-strings) of `m` characters
+add O(m) to the preparation and to memory, and amortised O(1) per
+input character:
 
 | Entry point | Time | Memory besides input and result |
 |---|---|---|
@@ -277,7 +334,8 @@ fixture of random valid files parsed by Python's `csv` module
 streaming one; every reader against every other under arbitrary
 chunking; serde, async and codec round trips; property tests for every
 entry point; adversarial inputs for every limit; and cargo-fuzz targets
-for reading, writing, serde, streaming and both JSON backends.
+for reading, writing, serde, streaming, separator strings and both JSON
+backends.
 
 ## MSRV
 
@@ -325,5 +383,14 @@ MIT OR Apache-2.0.
 [`WriteOptions::allow_control_chars`]: https://docs.rs/utilify-csv/latest/utilify_csv/struct.WriteOptions.html#method.allow_control_chars
 [`WriteOptions::flexible`]: https://docs.rs/utilify-csv/latest/utilify_csv/struct.WriteOptions.html#method.flexible
 [`WriteOptions::has_headers`]: https://docs.rs/utilify-csv/latest/utilify_csv/struct.WriteOptions.html#method.has_headers
+[`ReadOptions::delimiter_str`]: https://docs.rs/utilify-csv/latest/utilify_csv/struct.ReadOptions.html#method.delimiter_str
+[`ReadOptions::terminator_str`]: https://docs.rs/utilify-csv/latest/utilify_csv/struct.ReadOptions.html#method.terminator_str
+[`ReadOptions::terminators`]: https://docs.rs/utilify-csv/latest/utilify_csv/struct.ReadOptions.html#method.terminators
+[`ReadOptions::terminator_strs`]: https://docs.rs/utilify-csv/latest/utilify_csv/struct.ReadOptions.html#method.terminator_strs
+[`WriteOptions::delimiter_str`]: https://docs.rs/utilify-csv/latest/utilify_csv/struct.WriteOptions.html#method.delimiter_str
+[`WriteOptions::line_ending_str`]: https://docs.rs/utilify-csv/latest/utilify_csv/struct.WriteOptions.html#method.line_ending_str
+[`WriteOptions::quote_lone_empty_field`]: https://docs.rs/utilify-csv/latest/utilify_csv/struct.WriteOptions.html#method.quote_lone_empty_field
+[`WriteOptions::MAX_SEPARATOR_LEN`]: https://docs.rs/utilify-csv/latest/utilify_csv/struct.WriteOptions.html#associatedconstant.MAX_SEPARATOR_LEN
+[`QuoteStyle::Necessary`]: https://docs.rs/utilify-csv/latest/utilify_csv/enum.QuoteStyle.html#variant.Necessary
 [`WriteOptions::write_into`]: https://docs.rs/utilify-csv/latest/utilify_csv/struct.WriteOptions.html#method.write_into
 [`WriteOptions::write_fmt`]: https://docs.rs/utilify-csv/latest/utilify_csv/struct.WriteOptions.html#method.write_fmt

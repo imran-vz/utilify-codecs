@@ -66,6 +66,7 @@ required-features = ["serde"]
 
 [[example]]
 name = "events"
+required-features = ["std"]
 
 [[example]]
 name = "tokio_stream"

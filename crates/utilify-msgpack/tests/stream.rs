@@ -1,6 +1,7 @@
 //! Streaming: sync readers, the tokio-util codec and the async mirrors.
 //! Every reader must consume exactly one object, report stream offsets and
 //! respect `max_message_len` before buffering.
+#![cfg(feature = "std")]
 #![allow(clippy::unwrap_used, clippy::panic)] // test code
 
 use std::io::{self, Read};

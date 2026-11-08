@@ -8,11 +8,239 @@
 //! itself and tracks the byte offset, line and column of the next byte,
 //! so errors are positioned without rescanning the input.
 
+use alloc::boxed::Box;
+use alloc::collections::{BTreeMap, VecDeque};
+use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::error::{Error, ErrorKind, Limit, Position};
 use crate::read::{ReadOptions, Terminator};
 use crate::record::ByteRecord;
+
+/// The record terminator as the state machine sees it: a [`Terminator`],
+/// a string of two or more characters matched by [`Seps`], or a set
+/// (`ReadOptions::terminators`): its characters in `Core::term_chars`, its
+/// strings in [`Seps`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Term {
+    CrLf,
+    Any,
+    Char(char),
+    Str,
+    Set,
+}
+
+/// What a complete separator string is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SepKind {
+    Delimiter,
+    Terminator,
+}
+
+/// A node of a [`Matcher`]: the prefix of a separator string read so far.
+#[derive(Debug, Clone)]
+struct Node {
+    /// Its edges when it has at most two (always so for one or two
+    /// separator strings), so that the common case needs no indirection;
+    /// all of them are in `Matcher::edges`, at `Matcher::spans`.
+    inline: [(char, u32); 2],
+    /// The number of edges, 3 standing for three or more.
+    count: u8,
+    /// The node of the longest proper suffix of this prefix that is a
+    /// prefix of a separator string.
+    fail: u32,
+    /// The prefix's length in characters.
+    depth: u32,
+    /// The separator string this prefix completes.
+    out: Option<SepKind>,
+}
+
+/// An Aho–Corasick automaton over characters for separator strings, none
+/// containing another (`ReadOptions::validate`, with [`nested`]), so a
+/// match is only ever complete at a node of its own and the earliest match
+/// to end is also the leftmost. Built in O(m log m) for `m` characters of
+/// separators; each input character costs amortised O(1) steps, each
+/// O(1) for nodes of up to four edges and O(log k) for `k` edges.
+#[derive(Debug, Clone)]
+struct Matcher {
+    nodes: Vec<Node>,
+    edges: Vec<(char, u32)>,
+    /// Per node, its edges in `edges`: (start, length).
+    spans: Vec<(u32, u32)>,
+    /// Some string contains another, or two are equal.
+    nested: bool,
+}
+
+impl Matcher {
+    fn new(patterns: &[(&str, SepKind)]) -> Matcher {
+        let node = |depth| Node {
+            inline: [('\0', 0); 2],
+            count: 0,
+            fail: 0,
+            depth,
+            out: None,
+        };
+        let mut nodes = alloc::vec![node(0)];
+        let mut nested = false;
+        // The trie's edges, keyed by (parent, character).
+        let mut trie = BTreeMap::new();
+        for &(p, kind) in patterns {
+            let mut at = 0u32;
+            for c in p.chars() {
+                crate::stats::work(1);
+                at = *trie.entry((at, c)).or_insert_with(|| {
+                    let depth = nodes[at as usize].depth + 1;
+                    nodes.push(node(depth));
+                    (nodes.len() - 1) as u32
+                });
+            }
+            let out = &mut nodes[at as usize].out;
+            nested |= out.is_some();
+            *out = Some(kind);
+        }
+        // Flatten the edges: the map is ordered by parent, then character.
+        let mut edges = Vec::with_capacity(trie.len());
+        let mut spans = alloc::vec![(0u32, 0u32); nodes.len()];
+        for ((parent, c), child) in trie {
+            let (start, len) = &mut spans[parent as usize];
+            if *len == 0 {
+                *start = edges.len() as u32;
+            }
+            let n = &mut nodes[parent as usize];
+            if let Some(slot) = n.inline.get_mut(*len as usize) {
+                *slot = (c, child);
+            }
+            *len += 1;
+            n.count = (*len).min(3) as u8;
+            edges.push((c, child));
+        }
+        // A string ending where another goes on is a prefix of it.
+        nested |= nodes.iter().any(|n| n.out.is_some() && n.count > 0);
+        let mut m = Matcher {
+            nodes,
+            edges,
+            spans,
+            nested,
+        };
+        // Failure links, breadth first (parents before children), and
+        // whether a string ends on each node's failure chain (itself
+        // included): a node whose failure chain holds one, other than the
+        // end of its own string, is a prefix holding another string.
+        let mut chain_out = alloc::vec![false; m.nodes.len()];
+        let mut queue = VecDeque::new();
+        queue.push_back(0u32);
+        while let Some(u) = queue.pop_front() {
+            let u = u as usize;
+            let (start, len) = m.spans[u];
+            for e in start as usize..(start + len) as usize {
+                let (c, v) = m.edges[e];
+                queue.push_back(v);
+                let fail = if u == 0 {
+                    0
+                } else {
+                    let mut f = m.nodes[u].fail;
+                    loop {
+                        if let Some(w) = m.child(f, c) {
+                            break w;
+                        }
+                        if f == 0 {
+                            break 0;
+                        }
+                        f = m.nodes[f as usize].fail;
+                    }
+                };
+                m.nodes[v as usize].fail = fail;
+                m.nested |= chain_out[fail as usize];
+                chain_out[v as usize] =
+                    m.nodes[v as usize].out.is_some() || chain_out[fail as usize];
+            }
+        }
+        m.nodes.shrink_to_fit();
+        // Only nodes of three or more edges read `edges` and `spans`.
+        if m.nodes.iter().all(|n| n.count <= 2) {
+            m.edges = Vec::new();
+            m.spans = Vec::new();
+        }
+        m
+    }
+
+    /// The child of node `s` by `c`.
+    fn child(&self, s: u32, c: char) -> Option<u32> {
+        self.edge(s, &self.nodes[s as usize], c)
+    }
+
+    /// The child of node `n` by `c`.
+    #[inline(always)]
+    fn edge(&self, s: u32, n: &Node, c: char) -> Option<u32> {
+        if n.count > 2 {
+            return self.spilled_edge(s, c);
+        }
+        crate::stats::work(1);
+        n.inline[..usize::from(n.count)]
+            .iter()
+            .find(|e| e.0 == c)
+            .map(|e| e.1)
+    }
+
+    /// [`edge`](Self::edge) for a node of three or more edges.
+    #[inline(never)]
+    fn spilled_edge(&self, s: u32, c: char) -> Option<u32> {
+        let (start, len) = self.spans[s as usize];
+        let edges = &self.edges[start as usize..(start + len) as usize];
+        if edges.len() <= 4 {
+            crate::stats::work(1);
+            edges.iter().find(|e| e.0 == c).map(|e| e.1)
+        } else {
+            crate::stats::work(1 + edges.len().ilog2() as usize);
+            edges
+                .binary_search_by_key(&c, |e| e.0)
+                .ok()
+                .map(|i| edges[i].1)
+        }
+    }
+
+    /// The node after `c` from node `s`.
+    fn next(&self, mut s: u32, c: char) -> u32 {
+        loop {
+            let node = &self.nodes[s as usize];
+            if let Some(n) = self.edge(s, node, c) {
+                return n;
+            }
+            if s == 0 {
+                return 0;
+            }
+            s = node.fail;
+        }
+    }
+
+    fn depth(&self, s: u32) -> usize {
+        self.nodes[s as usize].depth as usize
+    }
+
+    fn out(&self, s: u32) -> Option<SepKind> {
+        self.nodes[s as usize].out
+    }
+}
+
+/// Whether one of `patterns` (none empty) contains another, or two are
+/// equal. O(m log m) for `m` characters.
+pub(crate) fn nested(patterns: &[&str]) -> bool {
+    let patterns: Vec<_> = patterns.iter().map(|&p| (p, SepKind::Terminator)).collect();
+    Matcher::new(&patterns).nested
+}
+
+/// The separator strings of a reader (`ReadOptions::delimiter_str`,
+/// `ReadOptions::terminator_str`).
+#[derive(Debug, Clone)]
+struct Seps {
+    /// Matches them outside quotes.
+    matcher: Matcher,
+    /// Matches the terminator string in comment lines.
+    comment: Option<Matcher>,
+    /// Their characters, and those of a terminator set: structural (not
+    /// control-character data) inside a quoted field.
+    chars: CharSet,
+}
 
 /// A set of characters prepared for per-character tests: a bitmap for
 /// ASCII and a sorted, deduplicated list for the rest.
@@ -41,10 +269,9 @@ impl CharSet {
         CharSet { ascii, other }
     }
 
-    /// Whether the ASCII byte `b` is in the set (no work counted: the fast
-    /// path's run is counted as a whole).
-    pub(crate) fn has_ascii(&self, b: u8) -> bool {
-        b < 0x80 && self.ascii & (1 << u32::from(b)) != 0
+    /// The ASCII members as a bitmap.
+    fn ascii_bits(&self) -> u128 {
+        self.ascii
     }
 
     /// O(1) for ASCII, O(log d) otherwise.
@@ -84,11 +311,13 @@ enum State {
     AfterQuote,
     /// After a CR outside quotes with CRLF terminators (an LF must follow).
     Cr { after_quote: bool },
-    /// After a CR outside quotes with [`Terminator::Any`]: the record ends
+    /// After a CR outside quotes with [`Terminator::Any`] (or a set holding
+    /// CR and LF): the record ends
     /// here, with the LF that follows if there is one (it is waited for,
     /// so a record's frame and length include its whole terminator).
     CrAny,
-    /// After a CR ending a comment line with [`Terminator::Any`]: an LF
+    /// After a CR ending a comment line with [`Terminator::Any`] (or a set
+    /// holding CR and LF): an LF
     /// here belongs to it.
     SkipLf,
     /// In a comment line.
@@ -144,7 +373,25 @@ impl Cursor {
 pub(crate) struct Core {
     delimiters: CharSet,
     quote: Option<char>,
-    terminator: Terminator,
+    terminator: Term,
+    /// The characters of a terminator set (empty otherwise).
+    term_chars: CharSet,
+    /// The terminator set holds CR and LF: CR LF is one line break.
+    term_crlf: bool,
+    /// ASCII bytes that end a run of plain data (see `plain_run`).
+    stop: u128,
+    /// With a terminator set: ASCII bytes that end a run of comment bytes
+    /// (see `comment_run`), or `None` when every comment character must be
+    /// matched against the set's strings.
+    comment_stop: Option<u128>,
+    /// The separator strings, if any.
+    seps: Option<Box<Seps>>,
+    /// The characters of the separator-string prefix matched so far
+    /// (`sep_state`), not yet known to be data, with their positions.
+    held: VecDeque<(char, Cursor)>,
+    sep_state: u32,
+    /// The terminator string's matcher state in a comment line.
+    comment_state: u32,
     comment: Option<char>,
     flexible: bool,
     lenient_quotes: bool,
@@ -203,10 +450,74 @@ pub(crate) struct Fed {
 impl Core {
     /// A reader for `opts`, which the caller has validated. O(d log d).
     pub(crate) fn new(opts: &ReadOptions) -> Core {
+        let delimiters = CharSet::new(&opts.delimiters);
+        let term_str = opts.terminator_string();
+        let set = opts.terminator_set_parts();
+        let terminator = match (set, term_str, opts.terminator) {
+            (Some(_), _, _) => Term::Set,
+            (None, Some(_), _) => Term::Str,
+            (None, None, Terminator::CrLf) => Term::CrLf,
+            (None, None, Terminator::Any) => Term::Any,
+            (None, None, Terminator::Char(c)) => Term::Char(c),
+        };
+        let (set_chars, set_strs): (&[char], &[String]) = set.unwrap_or((&[], &[]));
+        let term_chars = CharSet::new(set_chars);
+        let term_crlf = term_chars.contains('\r') && term_chars.contains('\n');
+        let ascii_bit = |c: char| if c.is_ascii() { 1u128 << (c as u32) } else { 0 };
+        // Control characters, DEL, the quote, a character terminator and
+        // the delimiters end a run of plain bytes; so does the first
+        // character of a separator string.
+        let mut stop = ((1u128 << 0x20) - 1) | (1 << 0x7F) | delimiters.ascii_bits();
+        stop |= opts.quote.map_or(0, ascii_bit);
+        if let Term::Char(t) = terminator {
+            stop |= ascii_bit(t);
+        }
+        stop |= term_chars.ascii_bits();
+        let comment_stop = (terminator == Term::Set && set_strs.is_empty())
+            .then(|| (1u128 << b'\r') | (1 << b'\n') | term_chars.ascii_bits());
+        let mut patterns = Vec::new();
+        if let Some(d) = opts.delimiter_string() {
+            patterns.push((d, SepKind::Delimiter));
+        }
+        let mut term_strs: Vec<&str> = set_strs.iter().map(String::as_str).collect();
+        term_strs.extend(term_str);
+        for &t in &term_strs {
+            patterns.push((t, SepKind::Terminator));
+        }
+        // A terminator set goes through `sep_token` (with or without
+        // strings), which handles its characters, so that the
+        // single-terminator paths are left as they were.
+        let seps = (!patterns.is_empty() || terminator == Term::Set).then(|| {
+            // Structural inside quotes (see `dispatch`).
+            let mut chars = set_chars.to_vec();
+            for &(p, _) in &patterns {
+                stop |= p.chars().next().map_or(0, ascii_bit);
+                chars.extend(p.chars());
+            }
+            Box::new(Seps {
+                matcher: Matcher::new(&patterns),
+                comment: (!term_strs.is_empty()).then(|| {
+                    let p: Vec<_> = term_strs
+                        .iter()
+                        .map(|&t| (t, SepKind::Terminator))
+                        .collect();
+                    Matcher::new(&p)
+                }),
+                chars: CharSet::new(&chars),
+            })
+        });
         Core {
-            delimiters: CharSet::new(&opts.delimiters),
+            delimiters,
             quote: opts.quote,
-            terminator: opts.terminator,
+            terminator,
+            term_chars,
+            term_crlf,
+            stop,
+            comment_stop,
+            seps,
+            held: VecDeque::new(),
+            sep_state: 0,
+            comment_state: 0,
             comment: opts.comment,
             flexible: opts.flexible,
             lenient_quotes: opts.lenient_quotes,
@@ -286,6 +597,7 @@ impl Core {
             if self.utf8_need == 0
                 && self.in_record
                 && matches!(self.state, State::Unquoted | State::Quoted)
+                && self.held.is_empty()
             {
                 let n = self.plain_run(&input[i..]);
                 if n > 0 {
@@ -350,23 +662,12 @@ impl Core {
     fn plain_run(&self, input: &[u8]) -> usize {
         let room = self.max_record_len.saturating_sub(self.record_len);
         let room = usize::try_from(room).unwrap_or(usize::MAX);
-        let quote = match self.quote {
-            Some(q) if q.is_ascii() => q as u8,
-            _ => 0,
-        };
-        let term = match self.terminator {
-            Terminator::Char(t) if t.is_ascii() => t as u8,
-            _ => 0,
-        };
-        let mut n = 0;
-        for &b in input.iter().take(room) {
-            if !(0x20..0x7F).contains(&b) || b == quote || b == term || self.delimiters.has_ascii(b)
-            {
-                break;
-            }
-            n += 1;
-        }
-        n
+        let stop = self.stop;
+        input
+            .iter()
+            .take(room)
+            .take_while(|&&b| b < 0x80 && stop & (1 << b) == 0)
+            .count()
     }
 
     /// The length of the leading run of comment bytes that cannot end the
@@ -374,8 +675,9 @@ impl Core {
     /// left in the skip limit plus one (the byte past it errs).
     fn comment_run(&self, input: &[u8]) -> usize {
         let term = match self.terminator {
-            Terminator::Char(t) if t.is_ascii() => t as u8,
-            Terminator::Char(_) => return 0,
+            Term::Char(t) if t.is_ascii() => t as u8,
+            Term::Char(_) | Term::Str => return 0,
+            Term::Set => return self.comment_set_run(input),
             _ => b'\n',
         };
         let room = self
@@ -387,6 +689,23 @@ impl Core {
             .iter()
             .take(room)
             .take_while(|&&b| b < 0x80 && b != b'\r' && b != b'\n' && b != term)
+            .count()
+    }
+
+    /// [`comment_run`](Self::comment_run) with a terminator set.
+    fn comment_set_run(&self, input: &[u8]) -> usize {
+        let Some(stop) = self.comment_stop else {
+            return 0;
+        };
+        let room = self
+            .max_skip_len
+            .saturating_sub(self.skipped)
+            .saturating_add(1);
+        let room = usize::try_from(room).unwrap_or(usize::MAX);
+        input
+            .iter()
+            .take(room)
+            .take_while(|&&b| b < 0x80 && stop & (1 << b) == 0)
             .count()
     }
 
@@ -422,6 +741,7 @@ impl Core {
             }
             self.flush_raw(rec)?;
         }
+        self.flush_held(rec)?;
         match self.state {
             State::QuoteInQuoted => self.state = State::AfterQuote,
             State::Quoted if !self.lenient_quotes => {
@@ -558,10 +878,12 @@ impl Core {
             State::Comment => {
                 self.skip(len, at, rec)?;
                 match (self.terminator, t) {
-                    (Terminator::CrLf, Tok::Char('\r')) => self.state = State::CommentCr,
-                    (Terminator::Any, Tok::Char('\r')) => self.state = State::SkipLf,
-                    (Terminator::Any, Tok::Char('\n')) => self.state = State::Start,
-                    (Terminator::Char(c), _) if t.is(c) => self.state = State::Start,
+                    (Term::CrLf, Tok::Char('\r')) => self.state = State::CommentCr,
+                    (Term::Any, Tok::Char('\r')) => self.state = State::SkipLf,
+                    (Term::Any, Tok::Char('\n')) => self.state = State::Start,
+                    (Term::Char(c), _) if t.is(c) => self.state = State::Start,
+                    (Term::Str, _) => self.comment_sep(t),
+                    (Term::Set, _) => self.comment_set(t),
                     _ => {}
                 }
                 return Ok(false);
@@ -582,6 +904,7 @@ impl Core {
             if t.is_opt(self.comment) {
                 self.skip(len, at, rec)?;
                 self.state = State::Comment;
+                self.comment_state = 0;
                 return Ok(false);
             }
             self.in_record = true;
@@ -600,6 +923,128 @@ impl Core {
                 rec,
             ));
         }
+        if self.seps.is_some() {
+            match self.state {
+                State::Start | State::Unquoted | State::AfterQuote => {
+                    return self.sep_token(t, len, at, rec);
+                }
+                State::QuoteInQuoted if !t.is_opt(self.quote) => {
+                    self.state = State::AfterQuote;
+                    return self.sep_token(t, len, at, rec);
+                }
+                _ => {}
+            }
+        }
+        self.dispatch(t, len, at, rec)
+    }
+
+    /// Feeds a token to the separator-string matcher (outside quotes).
+    /// The tokens that can no longer be part of a separator go on as data
+    /// (or as the quote, a delimiter or a line break) in order; a complete
+    /// separator ends the field or the record at its first character, and
+    /// so does a character of a terminator set.
+    fn sep_token(
+        &mut self,
+        t: Tok,
+        len: usize,
+        at: Cursor,
+        rec: &mut ByteRecord,
+    ) -> Result<bool, Error> {
+        let (next, keep, out) = match (self.seps.as_deref(), t) {
+            (Some(seps), Tok::Char(c)) => {
+                let next = seps.matcher.next(self.sep_state, c);
+                (next, seps.matcher.depth(next), seps.matcher.out(next))
+            }
+            _ => (0, 0, None),
+        };
+        // `held` holds the matcher's prefix (as many characters as its
+        // depth); with this token, all but the last `keep` are data.
+        let flush = self.held.len() + 1 - keep;
+        for _ in 0..flush.min(self.held.len()) {
+            if let Some((c, at)) = self.held.pop_front() {
+                // Separator characters are never the quote nor a single-
+                // character delimiter or terminator, so never end a record.
+                self.dispatch(Tok::Char(c), c.len_utf8(), at, rec)?;
+            }
+        }
+        self.sep_state = next;
+        if keep == 0 {
+            if let Tok::Char(c) = t {
+                if self.terminator == Term::Set && self.term_chars.contains(c) {
+                    return self.set_terminator(c, rec);
+                }
+            }
+            return self.dispatch(t, len, at, rec);
+        }
+        if let Tok::Char(c) = t {
+            self.held.push_back((c, at));
+        }
+        let Some(kind) = out else {
+            return Ok(false);
+        };
+        let start = self.held.front().map_or(at, |h| h.1);
+        self.held.clear();
+        self.sep_state = 0;
+        match kind {
+            SepKind::Delimiter => {
+                self.delimiter(start, rec)?;
+                Ok(false)
+            }
+            SepKind::Terminator => {
+                self.state = State::Start;
+                self.end_record(rec)
+            }
+        }
+    }
+
+    /// At the end of the input, the held characters are data.
+    fn flush_held(&mut self, rec: &mut ByteRecord) -> Result<(), Error> {
+        self.sep_state = 0;
+        while let Some((c, at)) = self.held.pop_front() {
+            self.dispatch(Tok::Char(c), c.len_utf8(), at, rec)?;
+        }
+        Ok(())
+    }
+
+    /// A token of a comment line, with a terminator set.
+    #[inline(never)]
+    fn comment_set(&mut self, t: Tok) {
+        match t {
+            Tok::Char(c) if self.term_chars.contains(c) => {
+                self.comment_state = 0;
+                self.state = if c == '\r' && self.term_crlf {
+                    State::SkipLf
+                } else {
+                    State::Start
+                };
+            }
+            _ => self.comment_sep(t),
+        }
+    }
+
+    /// A token of a comment line, with a terminator string.
+    fn comment_sep(&mut self, t: Tok) {
+        let Some(m) = self.seps.as_deref().and_then(|s| s.comment.as_ref()) else {
+            return;
+        };
+        self.comment_state = match t {
+            Tok::Char(c) => m.next(self.comment_state, c),
+            Tok::Raw(_) => 0,
+        };
+        if m.out(self.comment_state).is_some() {
+            self.comment_state = 0;
+            self.state = State::Start;
+        }
+    }
+
+    /// One token in the current state, past the separator strings.
+    fn dispatch(
+        &mut self,
+        t: Tok,
+        len: usize,
+        at: Cursor,
+        rec: &mut ByteRecord,
+    ) -> Result<bool, Error> {
         let c = t.char();
         match self.state {
             State::Start | State::Unquoted => {
@@ -629,7 +1074,9 @@ impl Core {
                     return Ok(false);
                 }
                 let structural = c.is_some_and(|c| {
-                    self.delimiters.contains(c) || self.terminator == Terminator::Char(c)
+                    self.delimiters.contains(c)
+                        || self.terminator == Term::Char(c)
+                        || self.seps.as_deref().is_some_and(|s| s.chars.contains(c))
                 });
                 self.push_data(t, len, at, structural, rec)?;
                 Ok(false)
@@ -699,12 +1146,14 @@ impl Core {
         rec: &mut ByteRecord,
     ) -> Option<Result<bool, Error>> {
         match self.terminator {
-            Terminator::CrLf => (c == '\r').then(|| {
+            // Matched in `sep_token`.
+            Term::Str | Term::Set => None,
+            Term::CrLf => (c == '\r').then(|| {
                 self.state = State::Cr { after_quote };
                 self.cr_at = at;
                 Ok(false)
             }),
-            Terminator::Any => match c {
+            Term::Any => match c {
                 '\r' => {
                     // The record ends with the next byte, unless it is an LF.
                     self.state = State::CrAny;
@@ -716,11 +1165,23 @@ impl Core {
                 }
                 _ => None,
             },
-            Terminator::Char(t) => (c == t).then(|| {
+            Term::Char(t) => (c == t).then(|| {
                 self.state = State::Start;
                 self.end_record(rec)
             }),
         }
+    }
+
+    /// A character of the terminator set, outside quotes (after the
+    /// characters held by the matcher).
+    fn set_terminator(&mut self, c: char, rec: &mut ByteRecord) -> Result<bool, Error> {
+        if c == '\r' && self.term_crlf {
+            // As with `Terminator::Any`: an LF next is part of it.
+            self.state = State::CrAny;
+            return Ok(false);
+        }
+        self.state = State::Start;
+        self.end_record(rec)
     }
 
     /// Adds `t` (neither a delimiter nor a terminator) to an unquoted field.
@@ -736,7 +1197,7 @@ impl Core {
             if !self.lenient_quotes {
                 return Err(self.err(ErrorKind::QuoteInUnquotedField, at, rec));
             }
-        } else if (t.is('\r') || t.is('\n')) && self.terminator == Terminator::CrLf {
+        } else if (t.is('\r') || t.is('\n')) && self.terminator == Term::CrLf {
             return Err(self.err(ErrorKind::InvalidLineBreak, at, rec));
         }
         self.push_data(t, len, at, structural, rec)

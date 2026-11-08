@@ -5,14 +5,19 @@
 mod common;
 use common::ko;
 use utilify_tlv::ErrorKind;
-use utilify_tlv::ber::{BerOptions, Tag};
+use utilify_tlv::ber::BerOptions;
+#[cfg(feature = "std")]
+use utilify_tlv::ber::Tag;
 use utilify_tlv::fixed::{self, FixedOptions};
+#[cfg(feature = "std")]
 use utilify_tlv::io::{write_ber, write_fixed};
 
+#[cfg(feature = "std")]
 fn tag(raw: u32) -> Tag {
     Tag::from_raw(raw).unwrap()
 }
 
+#[cfg(feature = "std")]
 #[test]
 fn ber_writer_checks_before_writing() {
     let cases: [(Tag, &[u8], BerOptions, ErrorKind); 6] = [
@@ -109,13 +114,15 @@ fn fixed_encoders_check_value_limit() {
     );
     assert!(fixed::encode_header(1, 2, &opts).is_err());
     let mut out = vec![1];
+    #[cfg(feature = "std")]
     assert!(write_fixed(&mut out, 1, b"hi", &opts).is_err());
     assert!(fixed::encode_into([(1, &b"h"[..]), (2, &b"hi"[..])], &opts, &mut out).is_err());
     assert_eq!(out, [1]);
-    assert!(write_fixed(&mut out, 1, b"", &FixedOptions::new(0, 1)).is_err());
+    #[cfg(feature = "std")]
+    assert!(write_fixed(&mut out, 1, b"", &FixedOptions::new(1, 0)).is_err());
     // Invalid options are reported even with no records.
     assert!(matches!(
-        fixed::encode([], &FixedOptions::new(0, 1)).map_err(ko),
+        fixed::encode([], &FixedOptions::new(1, 0)).map_err(ko),
         Err((ErrorKind::InvalidOptions(_), None))
     ));
     assert_eq!(out, [1]);
@@ -127,7 +134,7 @@ fn fixed_options_edge_cases() {
     let o = FixedOptions::new(usize::MAX, usize::MAX);
     assert_eq!(o.header_len(), usize::MAX);
     assert!(o.validate().is_err());
-    let mut it = fixed::iter(&[], &FixedOptions::new(0, 1));
+    let mut it = fixed::iter(&[], &FixedOptions::new(1, 0));
     assert!(matches!(
         it.next().map(|r| r.map_err(ko)),
         Some(Err((ErrorKind::InvalidOptions(_), None)))
@@ -221,12 +228,22 @@ mod codec {
         fn fixed_encoder_output_decodes(
             tag in any::<u64>(),
             value in prop::collection::vec(any::<u8>(), 0..300),
-            ts in 1usize..=3,
+            ts in 0usize..=3,
             ls in 1usize..=2,
             incl in any::<bool>(),
+            ber_length in any::<bool>(),
             mv in 0usize..300,
         ) {
-            let opts = FixedOptions::new(ts, ls).length_includes_header(incl).max_value_len(mv);
+            let encoding = if ber_length {
+                fixed::LengthEncoding::Ber
+            } else {
+                fixed::LengthEncoding::Fixed
+            };
+            let opts = FixedOptions::new(ts, ls)
+                .length_includes_header(incl && !ber_length)
+                .length_encoding(encoding)
+                .require_minimal_length(true)
+                .max_value_len(mv);
             let mut c = FixedCodec::new(&opts);
             let mut dst = BytesMut::new();
             if c.encode((tag, &value[..]), &mut dst).is_ok() {

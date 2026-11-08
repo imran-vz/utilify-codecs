@@ -131,7 +131,7 @@ fn render_unit<W: Write + ?Sized>(
                 out.write_str(&l.hex_trailer)?;
                 l.render_chars_open(out)?;
             } else if unit < cells + 2 + chars {
-                l.render_char(out, bytes[unit - cells - 2])?;
+                l.render_char(out, unit - cells - 2, bytes[unit - cells - 2])?;
             } else {
                 l.render_chars_close(out)?;
                 after(out)?;

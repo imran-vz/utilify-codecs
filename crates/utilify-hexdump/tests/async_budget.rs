@@ -11,7 +11,9 @@ use std::task::{Context, Poll, Waker};
 
 use utilify_alloc_counter::{Counting, Stats, measure};
 use utilify_hexdump::hex::{Delimiter, EncodeOptions};
-use utilify_hexdump::{Error, ErrorKind, Layout, OffsetFormat, ParseOptions, Squeeze};
+use utilify_hexdump::{
+    Error, ErrorKind, Layout, LayoutLimits, OffsetFormat, ParseOptions, Squeeze,
+};
 
 #[global_allocator]
 static A: Counting = Counting;
@@ -774,4 +776,61 @@ fn tokio_reads_initialise_a_bounded_part() {
         "{}",
         rb.filled().len()
     );
+}
+
+/// 65,536 bytes a line under raised `LayoutLimits` (about 264 KiB a line):
+/// writes still take at most 8 KiB and polls move at most a budget, and
+/// a reader parses each line in the poll that completes it, in memory in
+/// proportion to the line (not to the limits or the input), with the same
+/// bytes as the sync parser, on both runtimes.
+#[test]
+fn raised_limits_stay_cooperative() {
+    let limits = LayoutLimits::new()
+        .with_max_bytes_per_line(65_536)
+        .with_max_line_len(512 << 10);
+    let l = Layout::hexdump_canonical()
+        .with_limits(limits)
+        .with_bytes_per_line(65_536);
+    let d: Vec<u8> = (0..140_000u32).map(|i| (i * 13) as u8).collect();
+    let text = l.format(&d).unwrap();
+    let line = text.lines().next().unwrap().len();
+    assert!(line > 256 << 10);
+
+    let mut w = utilify_hexdump::tokio::DumpWriter::new(Sink::new(usize::MAX), l.clone()).unwrap();
+    let (p, _, _, _) = poll_once(&mut w, |w, cx| w.write(cx, &d));
+    assert!(
+        matches!(p, Poll::Ready(Ok(n)) if (1..=8192).contains(&n)),
+        "{p:?}"
+    );
+    let mut w = utilify_hexdump::tokio::DumpWriter::new(Sink::new(usize::MAX), l.clone()).unwrap();
+    write_all(&mut w, &d);
+    assert!(w.get_ref().out == text.as_bytes());
+    let mut w =
+        utilify_hexdump::futures_io::DumpWriter::new(Sink::new(usize::MAX), l.clone()).unwrap();
+    write_all(&mut w, &d);
+    assert!(w.get_ref().out == text.as_bytes());
+
+    let opts = ParseOptions::new().max_line_len(limits.max_line_len);
+    let mut buf = [0u8; 4096];
+    let mut run = |r: &mut ReadFn<'_>| {
+        let mut out = Vec::new();
+        let mut cx = Context::from_waker(Waker::noop());
+        loop {
+            let (p, stats) = measure(|| r(&mut cx, &mut buf));
+            // The kept head (4 bytes a character), the expected rendering
+            // and the parsed bytes: about 11 bytes per line byte measured.
+            assert!(stats.peak <= 16 * line, "{stats:?}");
+            match p {
+                Poll::Pending => {}
+                Poll::Ready(Ok(0)) => return out,
+                Poll::Ready(Ok(n)) => out.extend_from_slice(&buf[..n]),
+                Poll::Ready(Err(e)) => panic!("{e}"),
+            }
+        }
+    };
+    let mut r = utilify_hexdump::tokio::DumpReader::new(source(&text), l.clone(), opts).unwrap();
+    assert!(run(&mut |cx, b| Reader::read(&mut r, cx, b)) == d);
+    let mut r =
+        utilify_hexdump::futures_io::DumpReader::new(source(&text), l.clone(), opts).unwrap();
+    assert!(run(&mut |cx, b| Reader::read(&mut r, cx, b)) == d);
 }

@@ -5,16 +5,23 @@
 //! and a 2-byte big-endian length). The options cover the real-world
 //! variation:
 //!
-//! * field widths of 1 to 8 bytes ([`FixedOptions::tag_size`],
-//!   [`FixedOptions::length_size`]);
+//! * field widths: a tag of 0 to [`MAX_FIELD_SIZE`] bytes (0 for
+//!   length-value records with no tag) and a length of 1 to
+//!   [`MAX_FIELD_SIZE`] bytes ([`FixedOptions::tag_size`],
+//!   [`FixedOptions::length_size`]; with a BER length, up to
+//!   [`ber::MAX_LENGTH_BYTES`] subsequent
+//!   length bytes);
 //! * byte order ([`Endian`]);
+//! * a fixed-size length field or a BER length field (ITU-T X.690 §8.1.3
+//!   definite form, as in ISO/IEC 7816-4 §5.2.2.2) after the fixed-size
+//!   tag ([`LengthEncoding`]);
 //! * whether the length counts only the value (the default; IEEE 802.11
 //!   elements, most proprietary formats) or the whole record
 //!   ([`FixedOptions::length_includes_header`]; RFC 2865 §5 RADIUS
 //!   attributes, RFC 1661 §6 PPP configuration options).
 //!
 //! ```
-//! use utilify_tlv::fixed::{self, Endian, FixedOptions};
+//! use utilify_tlv::fixed::{self, Endian, FixedOptions, LengthEncoding};
 //!
 //! let opts = FixedOptions::new(1, 2).endian(Endian::Big);
 //! let mut records = fixed::iter(&[0x01, 0x00, 0x02, b'h', b'i'], &opts);
@@ -26,10 +33,35 @@
 //! let radius = FixedOptions::new(1, 1).length_includes_header(true);
 //! let attr = fixed::iter(&[0x01, 0x05, b'b', b'o', b'b'], &radius).next().unwrap()?;
 //! assert_eq!(attr.value(), b"bob");
+//!
+//! // A 2-byte tag followed by a BER length (`81 xx` long form here).
+//! let mixed = FixedOptions::new(2, 4).length_encoding(LengthEncoding::Ber);
+//! let mut input = vec![0x01, 0x02, 0x81, 0x80];
+//! input.extend_from_slice(&[0xAA; 0x80]);
+//! let rec = fixed::iter(&input, &mixed).next().unwrap()?;
+//! assert_eq!((rec.tag(), rec.header_len(), rec.length()), (0x0102, 4, 0x80));
+//!
+//! // Length-value records: no tag field.
+//! let lv = FixedOptions::new(0, 1);
+//! let values: Vec<_> = fixed::iter(&[2, b'h', b'i', 0], &lv)
+//!     .map(|r| r.map(|r| r.value()))
+//!     .collect::<Result<_, _>>()?;
+//! assert_eq!(values, [&b"hi"[..], &b""[..]]);
 //! # Ok::<(), utilify_tlv::Error>(())
 //! ```
+//!
+//! # Field widths
+//!
+//! Tags are exposed as `u64` and lengths as `u64`/`usize`, but fields may be
+//! wider than 8 bytes (up to [`MAX_FIELD_SIZE`]): a value is accepted when
+//! its extra most-significant bytes (the first bytes in big endian, the
+//! last in little endian) are zero. Otherwise decoding fails with
+//! [`ErrorKind::TagOverflow`] or [`ErrorKind::LengthOverflow`], and the
+//! encoders write the extra bytes as zeros. A length that fits in `u64` but
+//! not in `usize` (or over [`FixedOptions::max_value_len`]) is
+//! [`ErrorKind::ValueLimit`], as for narrower fields.
 
-use crate::ber::DEFAULT_MAX_VALUE_LEN;
+use crate::ber::{self, DEFAULT_MAX_VALUE_LEN, Length, LengthStep};
 use crate::error::{Error, ErrorKind, Field};
 use core::fmt;
 use core::iter::FusedIterator;
@@ -48,6 +80,38 @@ pub enum Endian {
     Little,
 }
 
+/// Largest [`FixedOptions::tag_size`] and fixed-size
+/// [`FixedOptions::length_size`]: 32 bytes (256 bits). Wider fields would
+/// only add zero bytes to a `u64` tag or length. With
+/// [`LengthEncoding::Ber`], `length_size` may go up to
+/// [`ber::MAX_LENGTH_BYTES`] (126), the X.690
+/// limit on subsequent length bytes.
+pub const MAX_FIELD_SIZE: usize = 32;
+
+/// How the length field after the tag is encoded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
+pub enum LengthEncoding {
+    /// An unsigned integer of [`FixedOptions::length_size`] bytes in the
+    /// configured byte order.
+    #[default]
+    Fixed,
+    /// A BER length field, definite form (ITU-T X.690 §8.1.3.4, §8.1.3.5;
+    /// ISO/IEC 7816-4 §5.2.2.2): `00`..`7F` is the length itself, `81`..
+    /// announce that many big-endian bytes, at most
+    /// [`FixedOptions::length_size`] of them (4 allows `81` to `84`; up to
+    /// [`ber::MAX_LENGTH_BYTES`], `FE`, the
+    /// X.690 §8.1.3.5 limit). Values must fit in `u64`: extra leading bytes
+    /// must be zero, otherwise [`ErrorKind::LengthOverflow`]. The
+    /// byte order option does not apply to it. The indefinite form `80` is
+    /// [`ErrorKind::IndefiniteLength`] and `FF` (reserved) or a longer
+    /// field is [`ErrorKind::InvalidLength`]; non-minimal long forms are
+    /// accepted unless [`FixedOptions::require_minimal_length`] is set.
+    /// Encoders write the minimal form. Cannot be combined with
+    /// [`FixedOptions::length_includes_header`].
+    Ber,
+}
+
 /// Options for fixed-size TLV.
 ///
 /// The default is a 1-byte tag and a 1-byte length counting the value
@@ -55,10 +119,22 @@ pub enum Endian {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub struct FixedOptions {
-    /// Size of the tag field in bytes, 1 to 8.
+    /// Size of the tag field in bytes, 0 to [`MAX_FIELD_SIZE`]. With 0 the
+    /// records are length-value pairs: there is no tag field and every
+    /// record has tag 0 (encoders reject any other tag).
     pub tag_size: usize,
-    /// Size of the length field in bytes, 1 to 8.
+    /// Size of the length field in bytes, 1 to [`MAX_FIELD_SIZE`]. With
+    /// [`LengthEncoding::Ber`], the largest number of bytes after a
+    /// long-form first length byte instead, 1 to
+    /// [`ber::MAX_LENGTH_BYTES`] (the length
+    /// field then has 1 to `1 + length_size` bytes).
     pub length_size: usize,
+    /// Encoding of the length field.
+    pub length_encoding: LengthEncoding,
+    /// With [`LengthEncoding::Ber`], reject long-form lengths that could
+    /// have been shorter (`81 05`, `82 00 80`), as DER does (X.690
+    /// §10.1). Ignored for fixed-size length fields.
+    pub require_minimal_length: bool,
     /// Byte order of the tag and length fields.
     pub endian: Endian,
     /// The length field counts the tag and length fields as well as the
@@ -84,6 +160,8 @@ impl FixedOptions {
         FixedOptions {
             tag_size,
             length_size,
+            length_encoding: LengthEncoding::Fixed,
+            require_minimal_length: false,
             endian: Endian::Big,
             length_includes_header: false,
             max_value_len: DEFAULT_MAX_VALUE_LEN,
@@ -111,6 +189,20 @@ impl FixedOptions {
         self
     }
 
+    /// Sets [`length_encoding`](Self::length_encoding).
+    #[must_use]
+    pub const fn length_encoding(mut self, encoding: LengthEncoding) -> Self {
+        self.length_encoding = encoding;
+        self
+    }
+
+    /// Sets [`require_minimal_length`](Self::require_minimal_length).
+    #[must_use]
+    pub const fn require_minimal_length(mut self, yes: bool) -> Self {
+        self.require_minimal_length = yes;
+        self
+    }
+
     /// Sets [`length_includes_header`](Self::length_includes_header).
     #[must_use]
     pub const fn length_includes_header(mut self, yes: bool) -> Self {
@@ -125,44 +217,135 @@ impl FixedOptions {
         self
     }
 
-    /// Size of the tag and length fields together.
+    /// Size of the tag and length fields together. With
+    /// [`LengthEncoding::Ber`] the header size varies per record, and this
+    /// is the largest one (`tag_size + 1 + length_size`); see
+    /// [`Tlv::header_len`].
     #[must_use]
     pub const fn header_len(&self) -> usize {
-        self.tag_size.saturating_add(self.length_size)
+        let length = match self.length_encoding {
+            LengthEncoding::Fixed => self.length_size,
+            LengthEncoding::Ber => self.length_size.saturating_add(1),
+        };
+        self.tag_size.saturating_add(length)
     }
 
     /// Checks that the options are consistent.
     pub fn validate(&self) -> Result<(), Error> {
-        if !(1..=8).contains(&self.tag_size) {
+        if self.tag_size > MAX_FIELD_SIZE {
             return Err(Error::new(ErrorKind::InvalidOptions(
-                "tag size must be 1 to 8 bytes",
+                "tag size must be 0 to 32 bytes",
             )));
         }
-        if !(1..=8).contains(&self.length_size) {
+        match self.length_encoding {
+            LengthEncoding::Fixed if !(1..=MAX_FIELD_SIZE).contains(&self.length_size) => {
+                return Err(Error::new(ErrorKind::InvalidOptions(
+                    "length size must be 1 to 32 bytes",
+                )));
+            }
+            LengthEncoding::Ber if !(1..=ber::MAX_LENGTH_BYTES).contains(&self.length_size) => {
+                return Err(Error::new(ErrorKind::InvalidOptions(
+                    "BER length size must be 1 to 126 subsequent bytes",
+                )));
+            }
+            _ => {}
+        }
+        if self.length_includes_header && self.length_encoding == LengthEncoding::Ber {
             return Err(Error::new(ErrorKind::InvalidOptions(
-                "length size must be 1 to 8 bytes",
+                "a BER length cannot include the header",
             )));
         }
         Ok(())
     }
 }
 
-fn read_uint(bytes: &[u8], endian: Endian) -> u64 {
-    let fold = |acc: u64, &b: &u8| (acc << 8) | u64::from(b);
+/// Largest header a decoder can see: a tag of `MAX_FIELD_SIZE` bytes and a
+/// BER length field of `1 + ber::MAX_LENGTH_BYTES` bytes (159 bytes; a
+/// fixed-size length field has at most `MAX_FIELD_SIZE`). The size of the
+/// stream readers' header buffer.
+#[cfg(feature = "std")]
+pub(crate) const MAX_HEADER_LEN: usize = MAX_FIELD_SIZE + 1 + ber::MAX_LENGTH_BYTES;
+
+/// Reads an unsigned integer, or `None` if it does not fit in `u64`
+/// (leading zero bytes are allowed).
+fn read_uint(bytes: &[u8], endian: Endian) -> Option<u64> {
+    fn fold<'a>(it: impl Iterator<Item = &'a u8>) -> Option<u64> {
+        let mut acc = 0u64;
+        for &b in it {
+            if acc >> 56 != 0 {
+                return None;
+            }
+            acc = (acc << 8) | u64::from(b);
+        }
+        Some(acc)
+    }
     match endian {
-        Endian::Big => bytes.iter().fold(0, fold),
-        Endian::Little => bytes.iter().rev().fold(0, fold),
+        Endian::Big => fold(bytes.iter()),
+        Endian::Little => fold(bytes.iter().rev()),
     }
 }
 
-/// Decodes a complete header (`head.len() == opts.header_len()`) into the
-/// tag and the value length, checking the length mode and
-/// `max_value_len`. Offsets are relative to the first tag byte.
-pub(crate) fn decode_header(head: &[u8], opts: &FixedOptions) -> Result<(u64, usize), Error> {
+/// Progress of header decoding over the bytes seen so far.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Step {
+    /// At least `n` more bytes are needed, in `field`.
+    Need { n: usize, field: Field },
+    /// The header is complete.
+    Done {
+        tag: u64,
+        /// Bytes in the tag and length fields.
+        header_len: usize,
+        /// The value length, checked against `max_value_len`.
+        value_len: usize,
+    },
+}
+
+/// Decodes the header at the start of `buf`, which holds the bytes seen so
+/// far (possibly fewer than a whole header, possibly followed by the
+/// value), checking the length mode and `max_value_len`. The options must
+/// be valid. Offsets are relative to the first tag byte.
+pub(crate) fn step(buf: &[u8], opts: &FixedOptions) -> Result<Step, Error> {
     let ts = opts.tag_size;
-    let tag = read_uint(&head[..ts], opts.endian);
-    let length = read_uint(&head[ts..], opts.endian);
-    let header = opts.header_len();
+    if buf.len() < ts {
+        return Ok(Step::Need {
+            n: ts - buf.len(),
+            field: Field::Tag,
+        });
+    }
+    let Some(tag) = read_uint(&buf[..ts], opts.endian) else {
+        return Err(Error::at(ErrorKind::TagOverflow, 0));
+    };
+    let (length, header) = match opts.length_encoding {
+        LengthEncoding::Fixed => {
+            let header = ts + opts.length_size;
+            if buf.len() < header {
+                return Ok(Step::Need {
+                    n: header - buf.len(),
+                    field: Field::Length,
+                });
+            }
+            let Some(length) = read_uint(&buf[ts..header], opts.endian) else {
+                return Err(Error::at(ErrorKind::LengthOverflow, ts));
+            };
+            (length, header)
+        }
+        LengthEncoding::Ber => {
+            match ber::length_step(&buf[ts..], opts.length_size, opts.require_minimal_length)
+                .map_err(|e| e.shift(ts as u64))?
+            {
+                LengthStep::Need(n) => {
+                    return Ok(Step::Need {
+                        n,
+                        field: Field::Length,
+                    });
+                }
+                LengthStep::Done(Length::Indefinite, _) => {
+                    return Err(Error::at(ErrorKind::IndefiniteLength, ts));
+                }
+                LengthStep::Done(Length::Definite(length), used) => (length, ts + used),
+            }
+        }
+    };
     let value_len = if opts.length_includes_header {
         match length.checked_sub(header as u64) {
             Some(v) => v,
@@ -174,7 +357,11 @@ pub(crate) fn decode_header(head: &[u8], opts: &FixedOptions) -> Result<(u64, us
         length
     };
     match usize::try_from(value_len) {
-        Ok(len) if len <= opts.max_value_len => Ok((tag, len)),
+        Ok(len) if len <= opts.max_value_len => Ok(Step::Done {
+            tag,
+            header_len: header,
+            value_len: len,
+        }),
         _ => Err(Error::at(
             ErrorKind::ValueLimit {
                 length: value_len,
@@ -218,6 +405,13 @@ impl<'a> Tlv<'a> {
     #[must_use]
     pub fn tag_bytes(&self) -> &'a [u8] {
         &self.raw[..self.tag_size]
+    }
+
+    /// Size of the tag and length fields of this record (varies with
+    /// [`LengthEncoding::Ber`]).
+    #[must_use]
+    pub fn header_len(&self) -> usize {
+        self.header_len
     }
 
     /// The value bytes.
@@ -284,20 +478,19 @@ impl<'a> Iter<'a> {
         let start = self.pos;
         let rest = &self.input[start..];
         let ts = self.opts.tag_size;
-        let hl = self.opts.header_len();
-        if rest.len() < hl {
-            let field = if rest.len() < ts {
-                Field::Tag
-            } else {
-                Field::Length
-            };
-            return Err(Error::at(
-                ErrorKind::UnexpectedEnd { field },
-                self.input.len(),
-            ));
-        }
-        let (tag, len) =
-            decode_header(&rest[..hl], &self.opts).map_err(|e| e.shift(start as u64))?;
+        let (tag, hl, len) = match step(rest, &self.opts).map_err(|e| e.shift(start as u64))? {
+            Step::Need { field, .. } => {
+                return Err(Error::at(
+                    ErrorKind::UnexpectedEnd { field },
+                    self.input.len(),
+                ));
+            }
+            Step::Done {
+                tag,
+                header_len,
+                value_len,
+            } => (tag, header_len, value_len),
+        };
         let available = rest.len() - hl;
         if len > available {
             let length = if self.opts.length_includes_header {
@@ -380,11 +573,12 @@ pub fn parse<'a>(input: &'a [u8], opts: &FixedOptions) -> Result<Vec<Tlv<'a>>, E
     iter(input, opts).collect()
 }
 
-/// The encoded tag and length fields of one record (2 to 16 bytes),
-/// without allocating.
+/// The encoded tag and length fields of one record (1 to
+/// `2 × MAX_FIELD_SIZE` bytes), without allocating. Encoders write a BER
+/// length in its minimal form (at most 9 bytes), so it fits as well.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct HeaderBytes {
-    bytes: [u8; 16],
+    bytes: [u8; 2 * MAX_FIELD_SIZE],
     len: u8,
 }
 
@@ -402,15 +596,15 @@ impl AsRef<[u8]> for HeaderBytes {
     }
 }
 
+/// Writes `v` into all of `out` (any width; bytes beyond the eighth are
+/// zero). `v` must fit (see [`fits`]).
 fn put_uint(out: &mut [u8], v: u64, endian: Endian) {
-    let be = v.to_be_bytes();
-    let bytes = &be[8 - out.len()..];
-    match endian {
-        Endian::Big => out.copy_from_slice(bytes),
-        Endian::Little => {
-            for (o, b) in out.iter_mut().zip(bytes.iter().rev()) {
-                *o = *b;
-            }
+    let n = out.len();
+    for i in 0..n {
+        let byte = if i < 8 { (v >> (8 * i)) as u8 } else { 0 };
+        match endian {
+            Endian::Big => out[n - 1 - i] = byte,
+            Endian::Little => out[i] = byte,
         }
     }
 }
@@ -422,6 +616,9 @@ const fn fits(v: u64, size: usize) -> bool {
 /// Encodes the tag and length fields for a record with a `value_len`-byte
 /// value, after checking the options, the tag width, the length field and
 /// [`FixedOptions::max_value_len`] (so the decoders accept the record).
+/// With [`LengthEncoding::Ber`] the length is written in its minimal form,
+/// and [`ErrorKind::ValueTooLong`] if that needs more than
+/// [`FixedOptions::length_size`] subsequent bytes.
 ///
 /// ```
 /// use utilify_tlv::fixed::{encode_header, Endian, FixedOptions};
@@ -446,6 +643,20 @@ pub fn encode_header(
         return Err(Error::new(ErrorKind::TagOutOfRange { tag }));
     }
     let too_long = Error::new(ErrorKind::ValueTooLong { length: value_len });
+    let mut bytes = [0u8; 2 * MAX_FIELD_SIZE];
+    let ts = opts.tag_size;
+    if opts.length_encoding == LengthEncoding::Ber {
+        let length = ber::encode_length(value_len);
+        if length.len() - 1 > opts.length_size {
+            return Err(too_long);
+        }
+        put_uint(&mut bytes[..ts], tag, opts.endian);
+        bytes[ts..ts + length.len()].copy_from_slice(&length);
+        return Ok(HeaderBytes {
+            bytes,
+            len: (ts + length.len()) as u8,
+        });
+    }
     let mut len = value_len as u64;
     if opts.length_includes_header {
         len = len
@@ -455,8 +666,6 @@ pub fn encode_header(
     if !fits(len, opts.length_size) {
         return Err(too_long);
     }
-    let mut bytes = [0u8; 16];
-    let ts = opts.tag_size;
     let hl = opts.header_len();
     put_uint(&mut bytes[..ts], tag, opts.endian);
     put_uint(&mut bytes[ts..hl], len, opts.endian);

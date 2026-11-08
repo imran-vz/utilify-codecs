@@ -364,8 +364,14 @@ impl Framer for BerFramer {
 
 #[derive(Debug, Clone)]
 enum FixedState {
-    Header { head: [u8; 16], have: usize },
-    Value { tag: u64, value: ValueBuf },
+    Header {
+        head: [u8; fixed::MAX_HEADER_LEN],
+        have: usize,
+    },
+    Value {
+        tag: u64,
+        value: ValueBuf,
+    },
 }
 
 /// Frames fixed-size TLV records, with the checks of [`fixed::parse`].
@@ -385,7 +391,7 @@ impl FixedFramer {
             start: 0,
             pos: 0,
             state: FixedState::Header {
-                head: [0; 16],
+                head: [0; fixed::MAX_HEADER_LEN],
                 have: 0,
             },
             failed: opts.validate().err(),
@@ -399,7 +405,7 @@ impl FixedFramer {
             offset: self.start,
         };
         self.state = FixedState::Header {
-            head: [0; 16],
+            head: [0; fixed::MAX_HEADER_LEN],
             have: 0,
         };
         self.start = self.pos;
@@ -411,11 +417,12 @@ impl FixedFramer {
         match &mut self.state {
             FixedState::Header { head, have } => {
                 *have += n;
-                if *have < self.opts.header_len() {
-                    return Ok(None);
-                }
-                let (tag, len) = fixed::decode_header(&head[..*have], &self.opts)
-                    .map_err(|e| e.shift(self.start))?;
+                let (tag, len) = match fixed::step(&head[..*have], &self.opts)
+                    .map_err(|e| e.shift(self.start))?
+                {
+                    fixed::Step::Need { .. } => return Ok(None),
+                    fixed::Step::Done { tag, value_len, .. } => (tag, value_len),
+                };
                 if len == 0 {
                     return Ok(Some(self.finish(tag, Vec::new())));
                 }
@@ -448,9 +455,16 @@ impl Framer for FixedFramer {
     }
 
     fn buf(&mut self, budget: &mut Budget) -> &mut [u8] {
-        let hl = self.opts.header_len();
         match &mut self.state {
-            FixedState::Header { head, have } => &mut head[*have..hl],
+            FixedState::Header { head, have } => {
+                // A failed framer never reaches here with a complete header.
+                let n = match fixed::step(&head[..*have], &self.opts) {
+                    Ok(fixed::Step::Need { n, .. }) => n,
+                    _ => 0,
+                };
+                let end = (*have + n).min(head.len());
+                &mut head[*have..end]
+            }
             FixedState::Value { value, .. } => value.spare(budget),
         }
     }
@@ -466,16 +480,16 @@ impl Framer for FixedFramer {
         }
         let err = match &self.state {
             FixedState::Header { have: 0, .. } => return Ok(None),
-            FixedState::Header { have, .. } => Error::at_u64(
-                ErrorKind::UnexpectedEnd {
-                    field: if *have < self.opts.tag_size {
-                        Field::Tag
-                    } else {
-                        Field::Length
-                    },
-                },
-                self.start + *have as u64,
-            ),
+            FixedState::Header { head, have } => {
+                let field = match fixed::step(&head[..*have], &self.opts) {
+                    Ok(fixed::Step::Need { field, .. }) => field,
+                    _ => Field::Length,
+                };
+                Error::at_u64(
+                    ErrorKind::UnexpectedEnd { field },
+                    self.start + *have as u64,
+                )
+            }
             FixedState::Value { value, .. } => {
                 let mut length = value.len as u64;
                 if self.opts.length_includes_header {

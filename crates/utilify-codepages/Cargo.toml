@@ -40,7 +40,8 @@ mac = []
 cjk = []
 # ISCII (IS 13194:1991) code pages 57002-57011.
 iscii = []
-# KOI8-R/U, IA5 variants, T.61, ISO 6937, Arabic ASMO 708, Atari ST, Ext Alpha.
+# KOI8-R/U, IA5 variants, T.61, ISO 6937, Arabic ASMO 708, Atari ST, Ext Alpha,
+# IBM Lao (1133) and IBM Japanese 7-bit Latin (895).
 misc = []
 
 [dependencies]

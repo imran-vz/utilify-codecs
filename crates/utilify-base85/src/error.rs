@@ -100,6 +100,32 @@ pub enum ErrorKind {
     /// Line breaking is enabled but the decoder does not ignore white
     /// space, so it could not read the encoder's output.
     LineWidthWithoutWhitespace,
+    /// [`UnicodeOptions`](crate::UnicodeOptions) decoding: a character that
+    /// is not an alphabet symbol, the zero-group shorthand or ignored white
+    /// space.
+    InvalidChar {
+        /// The offending character.
+        ch: char,
+    },
+    /// [`UnicodeOptions`](crate::UnicodeOptions) decoding: the zero-group
+    /// shorthand inside a group of five symbols (PLRM 3rd ed. §3.13.3: valid
+    /// only between groups).
+    MisplacedShorthandChar {
+        /// The shorthand character.
+        ch: char,
+    },
+    /// A [`UnicodeAlphabet`](crate::UnicodeAlphabet) symbol appears more
+    /// than once.
+    DuplicateChar {
+        /// The repeated symbol.
+        ch: char,
+    },
+    /// The [`UnicodeOptions`](crate::UnicodeOptions) zero-group shorthand is
+    /// also an alphabet symbol.
+    ShorthandCharInAlphabet {
+        /// The shorthand.
+        ch: char,
+    },
 }
 
 impl ErrorKind {
@@ -117,6 +143,8 @@ impl ErrorKind {
                 | ErrorKind::DelimiterInAlphabet
                 | ErrorKind::WhitespaceInAlphabet { .. }
                 | ErrorKind::LineWidthWithoutWhitespace
+                | ErrorKind::DuplicateChar { .. }
+                | ErrorKind::ShorthandCharInAlphabet { .. }
         )
     }
 }
@@ -167,7 +195,8 @@ impl fmt::Display for ErrorKind {
             }
             ErrorKind::NonAscii { byte } => write!(
                 f,
-                "alphabet symbols and shorthands must be ASCII, got 0x{byte:02x}"
+                "alphabet symbols and shorthands must be ASCII, got 0x{byte:02x} \
+                 (UnicodeAlphabet accepts any characters)"
             ),
             ErrorKind::ShorthandInAlphabet { byte } => write!(
                 f,
@@ -190,16 +219,34 @@ impl fmt::Display for ErrorKind {
             ErrorKind::LineWidthWithoutWhitespace => {
                 f.write_str("line breaking requires ignore_whitespace(true)")
             }
+            ErrorKind::InvalidChar { ch } => {
+                write!(f, "invalid character '{}'", ch.escape_debug())
+            }
+            ErrorKind::MisplacedShorthandChar { ch } => {
+                write!(f, "group shorthand '{}' inside a group", ch.escape_debug())
+            }
+            ErrorKind::DuplicateChar { ch } => write!(
+                f,
+                "alphabet symbol '{}' appears more than once",
+                ch.escape_debug()
+            ),
+            ErrorKind::ShorthandCharInAlphabet { ch } => write!(
+                f,
+                "group shorthand '{}' is also an alphabet symbol",
+                ch.escape_debug()
+            ),
         }
     }
 }
 
 /// An encoding, decoding or configuration error: an [`ErrorKind`] and,
-/// for errors in the input, the byte offset where it was found.
+/// for errors in the input, the byte offset where it was found (and, for
+/// [`UnicodeOptions`](crate::UnicodeOptions) decoding, the character
+/// index; see [`Error::char_index`]).
 ///
-/// Offsets count from the start of the slice or stream passed to the
-/// decoder, as a `u64` so that offsets in long streams are exact on every
-/// target. Decoding is a
+/// Offsets count from the start of the slice, string or stream passed to
+/// the decoder, as a `u64` so that offsets in long streams are exact on
+/// every target. Decoding is a
 /// single pass, so the reported error is the first problem in input order.
 ///
 /// ```
@@ -213,27 +260,43 @@ impl fmt::Display for ErrorKind {
 pub struct Error {
     kind: ErrorKind,
     position: Option<u64>,
+    char_index: Option<u64>,
 }
 
 impl Error {
     /// An error of `kind` at byte offset `position`.
     #[must_use]
     pub const fn new(kind: ErrorKind, position: Option<u64>) -> Error {
-        Error { kind, position }
+        Error {
+            kind,
+            position,
+            char_index: None,
+        }
+    }
+
+    /// The same error with the character index `index` (see
+    /// [`char_index`](Self::char_index)).
+    #[must_use]
+    pub const fn with_char_index(mut self, index: Option<u64>) -> Error {
+        self.char_index = index;
+        self
     }
 
     pub(crate) const fn at(kind: ErrorKind, position: u64) -> Error {
+        Error::new(kind, Some(position))
+    }
+
+    /// An error at byte offset `position`, which is character `index`.
+    pub(crate) const fn at_char(kind: ErrorKind, position: u64, index: u64) -> Error {
         Error {
             kind,
             position: Some(position),
+            char_index: Some(index),
         }
     }
 
     pub(crate) const fn bare(kind: ErrorKind) -> Error {
-        Error {
-            kind,
-            position: None,
-        }
+        Error::new(kind, None)
     }
 
     /// What went wrong.
@@ -242,10 +305,33 @@ impl Error {
         self.kind
     }
 
-    /// The byte offset in the input, for errors in the input.
+    /// The byte offset in the input, for errors in the input. For
+    /// [`UnicodeOptions`](crate::UnicodeOptions) decoding this is the
+    /// offset in the UTF-8 `&str`, always on a character boundary.
     #[must_use]
     pub const fn position(&self) -> Option<u64> {
         self.position
+    }
+
+    /// The index of the offending character, counted in Unicode scalar
+    /// values (`char`s) from the start of the `&str`, for errors found by
+    /// [`UnicodeOptions`](crate::UnicodeOptions) decoding; `None` for every
+    /// other error.
+    ///
+    /// ```
+    /// use utilify_base85::{ErrorKind, UnicodeAlphabet, UnicodeOptions};
+    /// // U+0100..=U+0154: two UTF-8 bytes per symbol.
+    /// let alphabet: UnicodeAlphabet = ('\u{100}'..='\u{154}').collect::<String>().parse()?;
+    /// let err = UnicodeOptions::new(alphabet).decode("ĀĀv").unwrap_err();
+    /// assert_eq!(err.kind(), ErrorKind::InvalidChar { ch: 'v' });
+    /// assert_eq!(err.position(), Some(4)); // byte offset
+    /// assert_eq!(err.char_index(), Some(2)); // character index
+    /// assert_eq!(err.to_string(), "invalid character 'v' at byte 4 (character 2)");
+    /// # Ok::<(), utilify_base85::Error>(())
+    /// ```
+    #[must_use]
+    pub const fn char_index(&self) -> Option<u64> {
+        self.char_index
     }
 }
 
@@ -257,9 +343,10 @@ impl From<ErrorKind> for Error {
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.position {
-            Some(p) => write!(f, "{} at index {p}", self.kind),
-            None => fmt::Display::fmt(&self.kind, f),
+        match (self.position, self.char_index) {
+            (Some(p), Some(c)) => write!(f, "{} at byte {p} (character {c})", self.kind),
+            (Some(p), None) => write!(f, "{} at index {p}", self.kind),
+            (None, _) => fmt::Display::fmt(&self.kind, f),
         }
     }
 }

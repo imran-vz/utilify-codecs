@@ -249,9 +249,23 @@ impl Run {
 /// * at the end of the sequence, padding that is not zero or is 6 bits or
 ///   more: the base64 characters that carry those bits;
 /// * a `+` followed by no base64 character (other than `+-`): the `+`.
+///
+/// RFC 2152 Rule 2 converts "each half of the pair as a separate 16 bit
+/// quantity (i.e., no special treatment)", so the decoded text is the
+/// sequence of 16-bit units of all shifted sequences, and a surrogate pair
+/// may be split between two of them when nothing comes between: a
+/// well-formed sequence ending in a high surrogate, closed by the absorbed
+/// `-`, and a sequence starting with the low surrogate right after it
+/// (`+2D0-+3gA-` is U+1F600). Any other character in between (a direct
+/// character, `+-`) leaves the high surrogate unpaired, and so does a
+/// sequence with bad padding bits.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Utf7Dec {
     run: Option<Run>,
+    /// A high surrogate that ended a well-formed shifted sequence closed by
+    /// `-`, with the stream span of its base64 characters: it pairs with a
+    /// low surrogate starting a shifted sequence immediately after.
+    pending: Option<(u16, usize, usize)>,
 }
 
 impl Utf7Dec {
@@ -285,25 +299,36 @@ impl Utf7Dec {
                 let Some(mut run) = self.run.take() else {
                     continue;
                 };
-                if let Some((_, p, n)) = run.high.take() {
-                    sink.error_at(p, n)?;
+                let closed = bytes.get(i) == Some(&b'-');
+                let padded = run.nbits >= 6 || run.bits != 0;
+                if let Some(high) = run.high.take() {
+                    if closed && !padded {
+                        // May pair with a low surrogate in the next run.
+                        self.pending = Some(high);
+                    } else {
+                        sink.error_at(high.1, high.2)?;
+                    }
                 }
                 if run.units == 0 {
                     sink.error_at(run.start, 1 + run.chars)?;
-                } else if run.nbits >= 6 || run.bits != 0 {
+                } else if padded {
                     // The characters holding bits past the last code unit.
                     let first = 16 * run.units / 6;
                     sink.error_at(run.char_pos(first), run.chars - first)?;
                 }
-                if bytes.get(i) == Some(&b'-') {
+                if closed {
                     i += 1;
                 }
                 continue;
             }
             let Some(&b) = bytes.get(i) else {
+                if last {
+                    self.unpaired(sink)?;
+                }
                 return Ok(i);
             };
             if b != b'+' {
+                self.unpaired(sink)?;
                 if is_direct(char::from(b)) {
                     sink.push(char::from(b));
                 } else {
@@ -315,6 +340,7 @@ impl Utf7Dec {
             match bytes.get(i + 1) {
                 None if !last => return Ok(i),
                 Some(&b'-') => {
+                    self.unpaired(sink)?;
                     sink.push('+');
                     i += 2;
                 }
@@ -325,11 +351,20 @@ impl Utf7Dec {
                         bits: 0,
                         nbits: 0,
                         units: 0,
-                        high: None,
+                        high: self.pending.take(),
                     });
                     i += 1;
                 }
             }
+        }
+    }
+
+    /// Rejects the pending high surrogate, if any: something other than a
+    /// shifted sequence follows it.
+    fn unpaired(&mut self, sink: &mut DecodeSink<'_>) -> Result<(), Error> {
+        match self.pending.take() {
+            Some((_, p, n)) => sink.error_at(p, n),
+            None => Ok(()),
         }
     }
 

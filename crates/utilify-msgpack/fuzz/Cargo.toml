@@ -60,3 +60,10 @@ path = "fuzz_targets/serde_json.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "token"
+path = "fuzz_targets/token.rs"
+test = false
+doc = false
+bench = false

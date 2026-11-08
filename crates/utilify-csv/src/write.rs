@@ -14,7 +14,29 @@ pub enum QuoteStyle {
     /// delimiter, the quote character, CR, LF or the record terminator; or
     /// it starts with U+FEFF (so a reader does not take it for a BOM); or it
     /// is the only field of its record and is empty (so the record is not
-    /// an empty line that a reader might skip or lose at the end of input).
+    /// an empty line that a reader might skip or lose at the end of input;
+    /// see [`WriteOptions::quote_lone_empty_field`]).
+    ///
+    /// With a delimiter or line ending of two or more characters
+    /// ([`WriteOptions::delimiter_str`], [`WriteOptions::line_ending_str`]),
+    /// "contains" means contains the whole string, and a field is also
+    /// quoted when:
+    ///
+    /// - it holds a control character (U+0000–U+001F, U+007F) that occurs
+    ///   in the delimiter or the line ending: unquoted, it would be field
+    ///   data, which the control-character rule refuses; or
+    /// - it ends with a non-empty proper prefix `p` of the delimiter or the
+    ///   line ending `s` whose rest (`s` without `p`) begins the delimiter
+    ///   or the line ending: the separator written next could then
+    ///   complete an `s` starting inside the field, which a reader would
+    ///   take first. With the delimiter `||` a field ending in `|` is
+    ///   quoted (`a|`, `||`, `b` would read as `a`, `|b`); with `", "` a field
+    ///   ending in `,` is not (`x,` then `, ` holds `, ` only where the
+    ///   delimiter starts).
+    ///
+    /// Comparisons are on bytes, which for UTF-8 text is the same as on
+    /// characters; it may quote a field of non-UTF-8 bytes that did not
+    /// need it, never the reverse.
     #[default]
     Necessary,
     /// Every field (RFC 4180 §2 rule 5 allows it).
@@ -26,7 +48,8 @@ pub enum QuoteStyle {
     /// quoted fields as text.
     NonNumeric,
     /// No field. A field that would need quotes (it holds the delimiter,
-    /// the quote, CR, LF or the line ending, or starts with U+FEFF) is
+    /// the quote, CR, LF or the line ending, or starts with U+FEFF, or
+    /// meets one of the separator-string rules of [`QuoteStyle::Necessary`]) is
     /// [`ErrorKind::NeedsQuotes`] instead of being written in a way that
     /// does not read back. A lone empty field is written as an empty line,
     /// which RFC 4180's ABNF reads as one empty field (but a reader
@@ -47,6 +70,230 @@ pub enum LineEnding {
     Char(char),
 }
 
+/// A delimiter or line ending as written: 1 to
+/// [`WriteOptions::MAX_SEPARATOR_LEN`] bytes of UTF-8, or no bytes for a
+/// string the setter refused (which `validate` reports). Inline, so
+/// [`WriteOptions`] stays `Copy`.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct Sep {
+    bytes: [u8; WriteOptions::MAX_SEPARATOR_LEN],
+    len: u8,
+}
+
+impl core::fmt::Debug for Sep {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        core::fmt::Debug::fmt(self.as_str(), f)
+    }
+}
+
+impl Sep {
+    const fn from_char(c: char) -> Sep {
+        let mut bytes = [0u8; WriteOptions::MAX_SEPARATOR_LEN];
+        let len = c.encode_utf8(&mut bytes).len() as u8;
+        Sep { bytes, len }
+    }
+
+    /// `s`, or an invalid (empty) `Sep` if it is empty or too long.
+    const fn from_str(s: &str) -> Sep {
+        let src = s.as_bytes();
+        let mut bytes = [0u8; WriteOptions::MAX_SEPARATOR_LEN];
+        if src.len() > bytes.len() {
+            return Sep { bytes, len: 0 };
+        }
+        let mut i = 0;
+        while i < src.len() {
+            bytes[i] = src[i];
+            i += 1;
+        }
+        Sep {
+            bytes,
+            len: src.len() as u8,
+        }
+    }
+
+    const fn from_line_ending(e: LineEnding) -> Sep {
+        match e {
+            LineEnding::CrLf => Sep::from_str("\r\n"),
+            LineEnding::Lf => Sep::from_char('\n'),
+            LineEnding::Char(c) => Sep::from_char(c),
+        }
+    }
+
+    fn as_bytes(&self) -> &[u8] {
+        &self.bytes[..usize::from(self.len)]
+    }
+
+    const fn as_bytes_const(&self) -> &[u8] {
+        self.bytes.split_at(self.len as usize).0
+    }
+
+    fn as_str(&self) -> &str {
+        core::str::from_utf8(self.as_bytes()).unwrap_or_default()
+    }
+}
+
+/// Byte-level matching tables for the separator strings (all zero without
+/// them), kept up to date by the setters: Knuth–Morris–Pratt borders, and
+/// which partial matches at the end of a field need quotes.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct SepTables {
+    /// `d_border[i]`: the longest proper border of the delimiter's first
+    /// `i + 1` bytes; `e_border` the same for the line ending.
+    d_border: [u8; WriteOptions::MAX_SEPARATOR_LEN],
+    e_border: [u8; WriteOptions::MAX_SEPARATOR_LEN],
+    /// Bit `k`: a field ending with the delimiter's (line ending's) first
+    /// `k` bytes needs quotes, as the next separator written could
+    /// complete a delimiter or line ending starting inside the field.
+    d_overlap: u32,
+    e_overlap: u32,
+}
+
+impl core::fmt::Debug for SepTables {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // Derived from the separators shown beside them.
+        f.debug_struct("SepTables").finish_non_exhaustive()
+    }
+}
+
+impl SepTables {
+    const NONE: SepTables = SepTables {
+        d_border: [0; WriteOptions::MAX_SEPARATOR_LEN],
+        e_border: [0; WriteOptions::MAX_SEPARATOR_LEN],
+        d_overlap: 0,
+        e_overlap: 0,
+    };
+
+    const fn new(d: &Sep, e: &Sep, multi: bool) -> SepTables {
+        if !multi {
+            return SepTables::NONE;
+        }
+        let d_border = borders(d.as_bytes_const());
+        let e_border = borders(e.as_bytes_const());
+        let d_overlap = overlaps(d.as_bytes_const(), &d_border, d, e);
+        let e_overlap = overlaps(e.as_bytes_const(), &e_border, d, e);
+        SepTables {
+            d_border,
+            e_border,
+            d_overlap,
+            e_overlap,
+        }
+    }
+}
+
+/// The Knuth–Morris–Pratt border lengths of `p`.
+const fn borders(p: &[u8]) -> [u8; WriteOptions::MAX_SEPARATOR_LEN] {
+    let mut border = [0u8; WriteOptions::MAX_SEPARATOR_LEN];
+    let mut k = 0usize;
+    let mut i = 1;
+    while i < p.len() {
+        while k > 0 && p[i] != p[k] {
+            k = border[k - 1] as usize;
+        }
+        if p[i] == p[k] {
+            k += 1;
+        }
+        border[i] = k as u8;
+        i += 1;
+    }
+    border
+}
+
+/// Whether `s` starts with `p[k..]`.
+const fn starts_with_rest(s: &[u8], p: &[u8], k: usize) -> bool {
+    if s.len() < p.len() - k {
+        return false;
+    }
+    let mut i = k;
+    while i < p.len() {
+        if s[i - k] != p[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Bit `k` (`0 < k < |p|`) is set if some suffix of `p[..k]` that is a
+/// prefix `p[..j]` (`j > 0`) has its rest `p[j..]` at the start of the
+/// delimiter `d` or the line ending `e`: a field ending with `p[..k]`,
+/// followed by either, would hold the start of a `p` the reader matches
+/// first.
+const fn overlaps(
+    p: &[u8],
+    border: &[u8; WriteOptions::MAX_SEPARATOR_LEN],
+    d: &Sep,
+    e: &Sep,
+) -> u32 {
+    let mut bits = 0u32;
+    let mut k = 1;
+    while k < p.len() {
+        let mut j = k;
+        while j > 0 {
+            if starts_with_rest(d.as_bytes_const(), p, j)
+                || starts_with_rest(e.as_bytes_const(), p, j)
+            {
+                bits |= 1 << k;
+                break;
+            }
+            j = border[j - 1] as usize;
+        }
+        k += 1;
+    }
+    bits
+}
+
+/// One byte of Knuth–Morris–Pratt matching of `p` (`k`: the bytes of `p`
+/// matched so far); `true` when it completes `p`.
+fn kmp_step(p: &[u8], border: &[u8; WriteOptions::MAX_SEPARATOR_LEN], k: &mut u8, b: u8) -> bool {
+    let mut j = usize::from(*k);
+    loop {
+        if p[j] == b {
+            j += 1;
+            break;
+        }
+        if j == 0 {
+            break;
+        }
+        j = usize::from(border[j - 1]);
+    }
+    if j == p.len() {
+        *k = border[j - 1];
+        return true;
+    }
+    *k = j as u8;
+    false
+}
+
+/// The first character of `s` and its length in bytes (`'\0'` and 0 for
+/// an empty string).
+const fn first_char(s: &str) -> (char, usize) {
+    let b = s.as_bytes();
+    if b.is_empty() {
+        return ('\0', 0);
+    }
+    let (n, mut cp) = match b[0] {
+        0x00..=0x7F => (1, b[0] as u32),
+        0xC0..=0xDF => (2, (b[0] & 0x1F) as u32),
+        0xE0..=0xEF => (3, (b[0] & 0x0F) as u32),
+        _ => (4, (b[0] & 0x07) as u32),
+    };
+    let mut i = 1;
+    while i < n && i < b.len() {
+        cp = (cp << 6) | (b[i] & 0x3F) as u32;
+        i += 1;
+    }
+    match char::from_u32(cp) {
+        Some(c) => (c, n),
+        None => (char::REPLACEMENT_CHARACTER, n),
+    }
+}
+
+/// The character `s` consists of, if it is exactly one.
+const fn single_char(s: &str) -> Option<char> {
+    let (c, n) = first_char(s);
+    if n > 0 && n == s.len() { Some(c) } else { None }
+}
+
 /// Options for writing CSV. The default, [`WriteOptions::RFC4180`], writes
 /// what RFC 4180 describes: comma, double quote, CRLF after every record,
 /// records of equal length, and an error
@@ -55,11 +302,12 @@ pub enum LineEnding {
 ///
 /// | Option | Default | RFC 4180 |
 /// |---|---|---|
-/// | [`delimiter`](Self::delimiter) | `,` | §2 rule 4 |
+/// | [`delimiter`](Self::delimiter), [`delimiter_str`](Self::delimiter_str) | `,` | §2 rule 4 |
 /// | [`quote`](Self::quote) | `"` | §2 rules 5–7 |
-/// | [`line_ending`](Self::line_ending) | CRLF | §2 rule 1 |
+/// | [`line_ending`](Self::line_ending), [`line_ending_str`](Self::line_ending_str) | CRLF | §2 rule 1 |
 /// | [`quote_style`](Self::quote_style) | when needed | rule 5 allows quoting any field; rule 6 requires it for delimiter, quote, CR, LF |
 /// | [`final_line_ending`](Self::final_line_ending) | on | §2 rule 2 allows both |
+/// | [`quote_lone_empty_field`](Self::quote_lone_empty_field) | on | the ABNF reads an empty line as one empty field, but it cannot be told from no record |
 /// | [`allow_control_chars`](Self::allow_control_chars) | off | the ABNF excludes them |
 /// | [`flexible`](Self::flexible) | off | §2 rule 4: each line "should" have the same number of fields |
 /// | [`has_headers`](Self::has_headers) | on | §2 rule 3, §3 `header=present` (for serialized structs) |
@@ -79,6 +327,15 @@ pub struct WriteOptions {
     delimiter: char,
     quote: char,
     line_ending: LineEnding,
+    /// The delimiter and the line ending as written.
+    delimiter_seq: Sep,
+    line_ending_seq: Sep,
+    /// Whether they are strings set with `delimiter_str` / `line_ending_str`
+    /// (then `delimiter` / `line_ending` are unused).
+    delimiter_multi: bool,
+    line_ending_multi: bool,
+    tables: SepTables,
+    quote_lone_empty: bool,
     pub(crate) quote_style: QuoteStyle,
     final_line_ending: bool,
     allow_control_chars: bool,
@@ -102,6 +359,12 @@ impl WriteOptions {
         delimiter: ',',
         quote: '"',
         line_ending: LineEnding::CrLf,
+        delimiter_seq: Sep::from_char(','),
+        line_ending_seq: Sep::from_line_ending(LineEnding::CrLf),
+        delimiter_multi: false,
+        line_ending_multi: false,
+        tables: SepTables::NONE,
+        quote_lone_empty: true,
         quote_style: QuoteStyle::Necessary,
         final_line_ending: true,
         allow_control_chars: false,
@@ -111,11 +374,54 @@ impl WriteOptions {
         max_fields: crate::read::DEFAULT_MAX_FIELDS,
     };
 
+    /// The longest [`delimiter_str`](Self::delimiter_str) or
+    /// [`line_ending_str`](Self::line_ending_str), in bytes: 32. The
+    /// strings are kept inline so that `WriteOptions` stays `Copy`.
+    pub const MAX_SEPARATOR_LEN: usize = 32;
+
     /// The field delimiter.
     #[must_use]
     pub const fn delimiter(mut self, c: char) -> Self {
         self.delimiter = c;
+        self.delimiter_seq = Sep::from_char(c);
+        self.delimiter_multi = false;
+        self.update_tables()
+    }
+
+    const fn update_tables(mut self) -> Self {
+        let multi = self.delimiter_multi || self.line_ending_multi;
+        self.tables = SepTables::new(&self.delimiter_seq, &self.line_ending_seq, multi);
         self
+    }
+
+    /// The field delimiter as a string: `"||"`, `"; "`, `"<sep>"`. Not in
+    /// RFC 4180 (§2 rule 4 uses a comma). A one-character string is
+    /// [`delimiter`](Self::delimiter) with that character. An empty string,
+    /// or one longer than [`MAX_SEPARATOR_LEN`](Self::MAX_SEPARATOR_LEN)
+    /// bytes, is [`ErrorKind::InvalidOptions`] when a writer is created.
+    /// Quoting with a separator string: see
+    /// [`QuoteStyle::Necessary`]; [`ReadOptions::delimiter_str`](crate::ReadOptions::delimiter_str)
+    /// reads it back.
+    ///
+    /// ```
+    /// use utilify_csv::WriteOptions;
+    ///
+    /// let opts = WriteOptions::RFC4180.delimiter_str("||").line_ending_str(";;");
+    /// let out = opts.write(&[["a", "b|", "c;;d"], ["|e", "", "f"]])?;
+    /// assert_eq!(out, "a||\"b|\"||\"c;;d\";;|e||||f;;");
+    /// # Ok::<(), utilify_csv::Error>(())
+    /// ```
+    #[must_use]
+    pub const fn delimiter_str(mut self, s: &str) -> Self {
+        if let Some(c) = single_char(s) {
+            return self.delimiter(c);
+        }
+        // The unused character is the string's first, so that equal
+        // settings compare equal.
+        self.delimiter = first_char(s).0;
+        self.delimiter_seq = Sep::from_str(s);
+        self.delimiter_multi = true;
+        self.update_tables()
     }
 
     /// The quote character.
@@ -129,7 +435,68 @@ impl WriteOptions {
     #[must_use]
     pub const fn line_ending(mut self, ending: LineEnding) -> Self {
         self.line_ending = ending;
+        self.line_ending_seq = Sep::from_line_ending(ending);
+        self.line_ending_multi = false;
+        self.update_tables()
+    }
+
+    /// The record terminator as a string: `";;"`, `"\n\n"`, `"<eor>"`.
+    /// Not in RFC 4180 (§2 rule 1 uses CRLF). `"\r\n"` is
+    /// [`LineEnding::CrLf`], `"\n"` [`LineEnding::Lf`] and any other
+    /// one-character string [`LineEnding::Char`]. An empty string, or one
+    /// longer than [`MAX_SEPARATOR_LEN`](Self::MAX_SEPARATOR_LEN) bytes, is
+    /// [`ErrorKind::InvalidOptions`] when a writer is created.
+    /// [`ReadOptions::terminator_str`](crate::ReadOptions::terminator_str)
+    /// reads it back.
+    #[must_use]
+    pub const fn line_ending_str(mut self, s: &str) -> Self {
+        if let b"\r\n" = s.as_bytes() {
+            return self.line_ending(LineEnding::CrLf);
+        }
+        match single_char(s) {
+            Some('\n') => self.line_ending(LineEnding::Lf),
+            Some(c) => self.line_ending(LineEnding::Char(c)),
+            None => {
+                self.line_ending = LineEnding::Char(first_char(s).0);
+                self.line_ending_seq = Sep::from_str(s);
+                self.line_ending_multi = true;
+                self.update_tables()
+            }
+        }
+    }
+
+    /// Whether a record of one empty field is written as `""` (on, the
+    /// default) or as an empty line (off). RFC 4180's ABNF reads an empty
+    /// line as a record of one empty field, but an empty line cannot be
+    /// told apart from no record at all: at the end of the output it reads
+    /// as nothing, and readers that skip empty lines (such as
+    /// [`ReadOptions::skip_empty_lines`](crate::ReadOptions::skip_empty_lines))
+    /// drop it. Quoting it keeps the record.
+    ///
+    /// It applies to [`QuoteStyle::Necessary`]: [`QuoteStyle::Always`] and
+    /// [`QuoteStyle::NonNumeric`] quote every empty field, and
+    /// [`QuoteStyle::Never`] none. With
+    /// [`final_line_ending`](Self::final_line_ending) off the field is
+    /// quoted anyway, as an unterminated empty last line would be lost.
+    ///
+    /// ```
+    /// use utilify_csv::WriteOptions;
+    ///
+    /// let rows = [vec!["a"], vec![""], vec!["b"]];
+    /// assert_eq!(WriteOptions::RFC4180.write(&rows)?, "a\r\n\"\"\r\nb\r\n");
+    /// let empty_lines = WriteOptions::RFC4180.quote_lone_empty_field(false);
+    /// assert_eq!(empty_lines.write(&rows)?, "a\r\n\r\nb\r\n");
+    /// # Ok::<(), utilify_csv::Error>(())
+    /// ```
+    #[must_use]
+    pub const fn quote_lone_empty_field(mut self, yes: bool) -> Self {
+        self.quote_lone_empty = yes;
         self
+    }
+
+    /// Whether [`QuoteStyle::Necessary`] quotes a lone empty field.
+    pub(crate) const fn quotes_lone_empty(&self) -> bool {
+        self.quote_lone_empty || !self.final_line_ending
     }
 
     /// When to quote fields.
@@ -205,10 +572,25 @@ impl WriteOptions {
         self
     }
 
-    /// The delimiter.
+    /// The delimiter character; for a [`delimiter_str`](Self::delimiter_str)
+    /// of two or more characters, its first character (the whole string is
+    /// [`delimiter_string`](Self::delimiter_string)).
     #[must_use]
     pub const fn delimiter_char(&self) -> char {
         self.delimiter
+    }
+
+    /// The delimiter as written (one character or a string).
+    #[must_use]
+    pub fn delimiter_string(&self) -> &str {
+        self.delimiter_seq.as_str()
+    }
+
+    /// The line ending as written (`"\r\n"`, `"\n"`, one character or a
+    /// string).
+    #[must_use]
+    pub fn line_ending_string(&self) -> &str {
+        self.line_ending_seq.as_str()
     }
 
     /// The quote character.
@@ -217,7 +599,10 @@ impl WriteOptions {
         self.quote
     }
 
-    /// The line ending.
+    /// The line ending; for a [`line_ending_str`](Self::line_ending_str)
+    /// that is none of its forms, [`LineEnding::Char`] of the string's
+    /// first character (the whole string is
+    /// [`line_ending_string`](Self::line_ending_string)).
     #[must_use]
     pub const fn record_line_ending(&self) -> LineEnding {
         self.line_ending
@@ -225,28 +610,48 @@ impl WriteOptions {
 
     /// Checks that the delimiter and the quote differ, neither is a line
     /// break, none of them nor the line ending is U+FEFF, and `max_fields`
-    /// is at least 1. Every writer checks this when it is created.
+    /// is at least 1. With separator strings: each is 1 to
+    /// [`MAX_SEPARATOR_LEN`](Self::MAX_SEPARATOR_LEN) bytes, neither holds
+    /// the quote or U+FEFF, the delimiter holds no CR or LF, and the
+    /// delimiter and the line ending do not contain one another. Every
+    /// writer checks this when it is created.
     pub fn validate(&self) -> Result<()> {
-        let ending = match self.line_ending {
-            LineEnding::CrLf | LineEnding::Lf => None,
-            LineEnding::Char(c) => Some(c),
-        };
-        if self.delimiter == self.quote {
+        let multi = self.delimiter_multi || self.line_ending_multi;
+        if self.delimiter_seq.len == 0 || self.line_ending_seq.len == 0 {
             return Err(Error::invalid_options(
-                "the quote character is also the delimiter",
+                "a delimiter or line ending string is empty or longer than 32 bytes",
             ));
         }
-        for c in [self.delimiter, self.quote] {
-            if c == '\r' || c == '\n' || Some(c) == ending {
-                return Err(Error::invalid_options(
-                    "the delimiter or quote character is a line break",
-                ));
-            }
+        let d = self.delimiter_seq.as_str();
+        let e = self.line_ending_seq.as_str();
+        let q = self.quote;
+        if d.contains(q) {
+            return Err(Error::invalid_options(if self.delimiter_multi {
+                "the delimiter string contains the quote character"
+            } else {
+                "the quote character is also the delimiter"
+            }));
+        }
+        let line_break = |c: char| c == '\r' || c == '\n';
+        if line_break(q) || e.contains(q) || (!multi && (d.chars().any(line_break) || d == e)) {
+            return Err(Error::invalid_options(
+                "the delimiter or quote character is a line break",
+            ));
+        }
+        if d.chars().any(line_break) {
+            return Err(Error::invalid_options(
+                "the delimiter contains a line break",
+            ));
+        }
+        if d.contains(e) || e.contains(d) {
+            return Err(Error::invalid_options(
+                "the delimiter and the line ending contain one another",
+            ));
         }
         // Output starting with U+FEFF would lose it to a BOM-stripping
         // reader (the default), so it cannot be structural.
         let bom = '\u{feff}';
-        if self.delimiter == bom || self.quote == bom || ending == Some(bom) {
+        if d.contains(bom) || q == bom || e.contains(bom) {
             return Err(Error::invalid_options(
                 "U+FEFF cannot be the delimiter, the quote or the line ending",
             ));
@@ -271,6 +676,9 @@ impl WriteOptions {
         };
         Scan {
             w: self,
+            multi: self.delimiter_multi || self.line_ending_multi,
+            kd: 0,
+            ke: 0,
             quote,
             quote_len,
             delimiter,
@@ -317,15 +725,11 @@ impl WriteOptions {
     }
 
     pub(crate) const fn delimiter_len(&self) -> usize {
-        self.delimiter.len_utf8()
+        self.delimiter_seq.len as usize
     }
 
     pub(crate) const fn line_ending_len(&self) -> usize {
-        match self.line_ending {
-            LineEnding::CrLf => 2,
-            LineEnding::Lf => 1,
-            LineEnding::Char(c) => c.len_utf8(),
-        }
+        self.line_ending_seq.len as usize
     }
 
     #[cfg(any(
@@ -338,19 +742,19 @@ impl WriteOptions {
     }
 
     pub(crate) fn push_delimiter(&self, out: &mut Vec<u8>) {
-        let mut b = [0u8; 4];
-        out.extend_from_slice(self.delimiter.encode_utf8(&mut b).as_bytes());
+        out.extend_from_slice(self.delimiter_seq.as_bytes());
     }
 
     pub(crate) fn push_line_ending(&self, out: &mut Vec<u8>) {
-        match self.line_ending {
-            LineEnding::CrLf => out.extend_from_slice(b"\r\n"),
-            LineEnding::Lf => out.push(b'\n'),
-            LineEnding::Char(c) => {
-                let mut b = [0u8; 4];
-                out.extend_from_slice(c.encode_utf8(&mut b).as_bytes());
-            }
-        }
+        out.extend_from_slice(self.line_ending_seq.as_bytes());
+    }
+
+    /// Whether the writer's line ending is the separator string `s`
+    /// (for the codec's framing check).
+    #[cfg(feature = "tokio-util")]
+    pub(crate) fn line_ending_is_string(&self) -> Option<&str> {
+        self.line_ending_multi
+            .then(|| self.line_ending_seq.as_str())
     }
 
     /// Writes records as CSV text.
@@ -447,6 +851,10 @@ where
 /// in pieces (so a field can be checked and measured before it exists).
 pub(crate) struct Scan<'w> {
     w: &'w WriteOptions,
+    /// With separator strings: the bytes of each matched so far.
+    multi: bool,
+    kd: u8,
+    ke: u8,
     quote: [u8; 4],
     quote_len: usize,
     delimiter: [u8; 4],
@@ -514,6 +922,10 @@ impl Scan<'_> {
             self.started = true;
             self.bom = piece.starts_with("\u{feff}".as_bytes());
         }
+        if self.multi {
+            self.feed_multi(piece);
+            return;
+        }
         let q = &self.quote[..self.quote_len];
         let d = &self.delimiter[..self.delimiter_len];
         let e = &self.ending[..self.ending_len];
@@ -548,13 +960,65 @@ impl Scan<'_> {
         }
     }
 
+    /// [`feed`](Self::feed) with separator strings: a field needs quotes
+    /// if it holds the quote, CR, LF, a control character that occurs in
+    /// a separator, or a whole separator (matched byte by byte across
+    /// pieces), or (see [`needed`](Self::needed)) if it ends with the start
+    /// of a separator that the next one written would complete.
+    fn feed_multi(&mut self, piece: &[u8]) {
+        let w = self.w;
+        let d = w.delimiter_seq.as_bytes();
+        let e = w.line_ending_seq.as_bytes();
+        let q = &self.quote[..self.quote_len];
+        if d.is_empty() || e.is_empty() {
+            // Refused by `validate` before any writer scans.
+            return;
+        }
+        let numeric = w.quote_style == QuoteStyle::NonNumeric;
+        let t = &w.tables;
+        for (i, &b) in piece.iter().enumerate() {
+            if numeric && self.number != Num::No {
+                self.number = self.number.next(b);
+            }
+            if kmp_step(d, &t.d_border, &mut self.kd, b) | kmp_step(e, &t.e_border, &mut self.ke, b)
+            {
+                self.special = true;
+            }
+            if b < 0x80 {
+                if q == [b] {
+                    self.quotes += 1;
+                    self.special = true;
+                } else if b == b'\r' || b == b'\n' {
+                    self.special = true;
+                } else if is_control(char::from(b)) {
+                    if d.contains(&b) || e.contains(&b) {
+                        self.special = true;
+                    } else if self.bad.is_none() && !w.allow_control_chars {
+                        self.bad = Some(char::from(b));
+                    }
+                }
+            } else if b >= 0xC0 && q.len() > 1 && piece[i..].starts_with(q) {
+                self.quotes += 1;
+                self.special = true;
+            }
+        }
+    }
+
+    /// Whether the field needs quotes (besides being a lone empty one).
+    /// Without separator strings `kd` and `ke` are 0 and the overlap bits
+    /// clear.
+    fn needed(&self) -> bool {
+        let t = &self.w.tables;
+        self.bom || self.special || ((t.d_overlap >> self.kd) | (t.e_overlap >> self.ke)) & 1 != 0
+    }
+
     /// The character rules ([`WriteOptions::allow_control_chars`]) and,
     /// with [`QuoteStyle::Never`], whether the field can do without quotes.
     pub(crate) fn check(&self, at: Position) -> Result<()> {
         if let Some(found) = self.bad {
             return Err(Error::at(ErrorKind::InvalidOutputCharacter { found }, at));
         }
-        if self.w.quote_style == QuoteStyle::Never && (self.bom || self.special) {
+        if self.w.quote_style == QuoteStyle::Never && self.needed() {
             return Err(Error::at(ErrorKind::NeedsQuotes, at));
         }
         Ok(())
@@ -562,10 +1026,12 @@ impl Scan<'_> {
 
     /// Whether the field is quoted ([`QuoteStyle`]).
     pub(crate) fn quoted(&self, only_field: bool) -> bool {
-        let needed = self.bom || self.special;
+        let needed = self.needed();
         match self.w.quote_style {
             QuoteStyle::Always => true,
-            QuoteStyle::Necessary => (only_field && self.len == 0) || needed,
+            QuoteStyle::Necessary => {
+                (only_field && self.len == 0 && self.w.quotes_lone_empty()) || needed
+            }
             QuoteStyle::NonNumeric => needed || !self.number.accepts(),
             QuoteStyle::Never => false,
         }
@@ -808,7 +1274,11 @@ impl WriterCore {
             self.pay_pending_ending(out);
         }
         let before = out.len();
-        if self.fields == 0 && field.is_empty() && opts.quote_style == QuoteStyle::Necessary {
+        if self.fields == 0
+            && field.is_empty()
+            && opts.quote_style == QuoteStyle::Necessary
+            && opts.quotes_lone_empty()
+        {
             self.deferred_empty = true;
             self.fields += 1;
             return Ok(());

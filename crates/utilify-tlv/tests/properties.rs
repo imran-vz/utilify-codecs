@@ -3,9 +3,11 @@
 
 use proptest::prelude::*;
 mod common;
-use common::{OneByte, parse_ber, parse_fixed};
-use utilify_tlv::ber::{BerOptions, BerTree, BerWriter, Padding, Tag};
-use utilify_tlv::fixed::{self, Endian, FixedOptions};
+#[cfg(feature = "std")]
+use common::OneByte;
+use common::{parse_ber, parse_fixed};
+use utilify_tlv::ber::{self, BerOptions, BerTree, BerWriter, Length, Padding, Tag};
+use utilify_tlv::fixed::{self, Endian, FixedOptions, LengthEncoding};
 
 /// An owned BER object for generating trees.
 #[derive(Debug, Clone, PartialEq)]
@@ -74,7 +76,7 @@ fn any_ber_options() -> impl Strategy<Value = BerOptions> {
     (
         0usize..8,
         1usize..=4,
-        1usize..=8,
+        prop_oneof![1usize..=9, Just(utilify_tlv::ber::MAX_LENGTH_BYTES)],
         any::<bool>(),
         any::<bool>(),
         prop_oneof![
@@ -161,12 +163,17 @@ proptest! {
 
     #[test]
     fn fixed_round_trip(
-        ts in 1usize..=8,
-        ls in 1usize..=8,
+        ts in 0usize..=12,
+        ls in 1usize..=12,
         little in any::<bool>(),
+        ber_length in any::<bool>(),
         recs in prop::collection::vec((any::<u64>(), prop::collection::vec(any::<u8>(), 0..200)), 0..8),
     ) {
-        let opts = FixedOptions::new(ts, ls).endian(if little { Endian::Little } else { Endian::Big });
+        let encoding = if ber_length { LengthEncoding::Ber } else { LengthEncoding::Fixed };
+        let opts = FixedOptions::new(ts, ls)
+            .endian(if little { Endian::Little } else { Endian::Big })
+            .length_encoding(encoding)
+            .require_minimal_length(true);
         let mask = if ts >= 8 { u64::MAX } else { (1u64 << (8 * ts)) - 1 };
         let recs: Vec<(u64, Vec<u8>)> = recs
             .into_iter()
@@ -184,20 +191,51 @@ proptest! {
     #[test]
     fn fixed_never_panics(
         data in prop::collection::vec(any::<u8>(), 0..256),
-        ts in 0usize..10,
-        ls in 0usize..10,
+        ts in 0usize..36,
+        ls in 0usize..36,
         little in any::<bool>(),
         incl in any::<bool>(),
+        ber_length in any::<bool>(),
+        minimal in any::<bool>(),
         mv in prop_oneof![Just(usize::MAX), 0usize..64],
     ) {
+        let encoding = if ber_length { LengthEncoding::Ber } else { LengthEncoding::Fixed };
         let opts = FixedOptions::new(ts, ls)
             .endian(if little { Endian::Little } else { Endian::Big })
             .length_includes_header(incl)
+            .length_encoding(encoding)
+            .require_minimal_length(minimal)
             .max_value_len(mv);
         // Cross-checked against the stream reader.
         if let Ok(recs) = parse_fixed(&data, &opts) {
             let again = fixed::encode(recs.iter().map(|r| (r.tag(), r.value())), &opts).unwrap();
-            prop_assert_eq!(again, data);
+            // Encoders write minimal BER lengths, so non-minimal input
+            // re-encodes differently; every other layout is canonical.
+            if !ber_length || minimal {
+                prop_assert_eq!(again, data);
+            } else {
+                let back: Vec<_> = fixed::parse(&again, &opts).unwrap().iter().map(|r| (r.tag(), r.value().to_vec())).collect();
+                let want: Vec<_> = recs.iter().map(|r| (r.tag(), r.value().to_vec())).collect();
+                prop_assert_eq!(back, want);
+            }
+        }
+    }
+
+    #[test]
+    fn ber_length_round_trip(n in any::<u64>()) {
+        let bytes = Length::Definite(n).to_bytes();
+        let opts = BerOptions::STRICT.max_length_bytes(8).require_minimal_length(true);
+        prop_assert_eq!(ber::decode_length(&bytes, &opts).unwrap(), (Length::Definite(n), bytes.len()));
+    }
+
+    #[test]
+    fn ber_length_never_panics(data in prop::collection::vec(any::<u8>(), 0..140), k in 0usize..=130, minimal in any::<bool>()) {
+        let opts = BerOptions::STRICT.max_length_bytes(k).require_minimal_length(minimal);
+        if let Ok((length, used)) = ber::decode_length(&data, &opts) {
+            prop_assert!(used <= data.len());
+            if minimal {
+                prop_assert_eq!(&*length.to_bytes(), &data[..used]);
+            }
         }
     }
 
@@ -221,6 +259,7 @@ proptest! {
         prop_assert_eq!(back, recs);
     }
 
+    #[cfg(feature = "std")]
     #[test]
     fn ber_reader_with_any_chunking(
         objs in prop::collection::vec(obj_strategy(), 0..4),
@@ -250,12 +289,14 @@ proptest! {
 }
 
 /// A reader returning data in the given chunk sizes (cycled).
+#[cfg(feature = "std")]
 struct Chunked<'a> {
     data: &'a [u8],
     chunks: &'a [usize],
     i: usize,
 }
 
+#[cfg(feature = "std")]
 impl std::io::Read for Chunked<'_> {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         let n = self.chunks[self.i % self.chunks.len()]
